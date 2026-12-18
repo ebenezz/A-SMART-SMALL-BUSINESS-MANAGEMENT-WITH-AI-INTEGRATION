@@ -1,0 +1,81 @@
+import type { Product, Sale, User } from "./types";
+
+const TOKEN_KEY = "sbms_token";
+
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setStoredToken(token: string | null): void {
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = getStoredToken();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(options.headers as Record<string, string> | undefined),
+  };
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+  const res = await fetch(path, { ...options, headers });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || "Request failed");
+  }
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  login: (username: string, password: string) =>
+    request<{ access_token: string; user: User }>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    }),
+  me: () => request<User>("/api/auth/me"),
+  getProducts: (search = "", lowStockOnly = false) => {
+    const params = new URLSearchParams();
+    if (search) params.set("search", search);
+    if (lowStockOnly) params.set("low_stock_only", "true");
+    return request<Product[]>(`/api/products?${params.toString()}`);
+  },
+  createProduct: (payload: {
+    sku: string;
+    name_en: string;
+    name_am: string;
+    category: string;
+    unit: string;
+    cost_price: number;
+    selling_price: number;
+    stock_qty: number;
+    min_stock_threshold: number;
+  }) =>
+    request<Product>("/api/products", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  stockIn: (payload: { product_id: number; quantity: number; unit_cost?: number; notes?: string }) =>
+    request("/api/inventory/stock-in", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  createSale: (payload: {
+    items: { product_id: number; quantity: number }[];
+    payment_method: "cash" | "telebirr" | "bank_transfer";
+    discount: number;
+  }) =>
+    request<Sale>("/api/sales", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getSales: (limit = 30) => request<Sale[]>(`/api/sales?limit=${limit}`),
+  voidSale: (saleId: number) =>
+    request<Sale>(`/api/sales/${saleId}/void`, {
+      method: "POST",
+    }),
+};

@@ -1,0 +1,389 @@
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from typing import List, Optional
+from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import or_
+from sqlalchemy.orm import Session, joinedload
+
+from .auth import create_access_token, get_current_user, hash_password, require_roles, verify_password
+from .database import get_db
+from .models import AuditLog, Product, Sale, SaleItem, StockPurchase, Supplier, User
+from .schemas import (
+    LoginRequest,
+    ProductCreate,
+    ProductOut,
+    ProductUpdate,
+    SaleCreate,
+    SaleItemOut,
+    SaleOut,
+    StockInRequest,
+    StockPurchaseOut,
+    SupplierCreate,
+    SupplierOut,
+    TokenResponse,
+    UserCreate,
+    UserOut,
+)
+from .seed import init_and_seed
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_and_seed()
+    yield
+
+
+app = FastAPI(
+    title="Smart Small Business Management System API",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+def log_audit(db: Session, user_id: int, action: str, entity_type: str, entity_id: Optional[int], details: str = "") -> None:
+    db.add(AuditLog(user_id=user_id, action=action, entity_type=entity_type, entity_id=entity_id, details=details))
+
+
+def serialize_product(p: Product, role: str) -> ProductOut:
+    return ProductOut(
+        id=p.id,
+        sku=p.sku,
+        name_en=p.name_en,
+        name_am=p.name_am,
+        category=p.category,
+        unit=p.unit,
+        cost_price=None if role == "cashier" else p.cost_price,
+        selling_price=p.selling_price,
+        stock_qty=p.stock_qty,
+        min_stock_threshold=p.min_stock_threshold,
+        supplier_id=p.supplier_id,
+        is_active=p.is_active,
+        is_low_stock=p.stock_qty <= p.min_stock_threshold,
+    )
+
+
+def serialize_sale(s: Sale) -> SaleOut:
+    return SaleOut(
+        id=s.id,
+        receipt_no=s.receipt_no,
+        cashier_id=s.cashier_id,
+        cashier_name=s.cashier.full_name if s.cashier else "Unknown",
+        payment_method=s.payment_method,
+        subtotal=s.subtotal,
+        discount=s.discount,
+        total_amount=s.total_amount,
+        status=s.status,
+        created_at=s.created_at,
+        items=[
+            SaleItemOut(
+                id=it.id,
+                product_id=it.product_id,
+                product_name_en=it.product.name_en if it.product else "",
+                product_name_am=it.product.name_am if it.product else "",
+                quantity=it.quantity,
+                unit_price=it.unit_price,
+                line_total=it.line_total,
+            )
+            for it in s.items
+        ],
+    )
+
+
+@app.get("/api/health")
+def health_check():
+    return {"status": "ok", "service": "smart-small-business-api"}
+
+
+# --- Auth & Users ---
+
+@app.post("/api/auth/login", response_model=TokenResponse)
+def login(payload: LoginRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.username == payload.username, User.is_active.is_(True)).first()
+    if not user or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
+    token = create_access_token(user)
+    return TokenResponse(access_token=token, user=UserOut.model_validate(user))
+
+
+@app.get("/api/auth/me", response_model=UserOut)
+def get_me(current_user: User = Depends(get_current_user)):
+    return current_user
+
+
+@app.get("/api/users", response_model=List[UserOut])
+def list_users(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles("owner")),
+):
+    return db.query(User).order_by(User.id).all()
+
+
+@app.post("/api/users", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+def create_user(
+    payload: UserCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("owner")),
+):
+    if db.query(User).filter(User.username == payload.username).first():
+        raise HTTPException(status_code=400, detail="Username already exists")
+    user = User(
+        username=payload.username,
+        full_name=payload.full_name,
+        role=payload.role,
+        password_hash=hash_password(payload.password),
+    )
+    db.add(user)
+    db.flush()
+    log_audit(db, current_user.id, "CREATE_USER", "user", user.id, f"Created {user.username} ({user.role})")
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+# --- Suppliers ---
+
+@app.get("/api/suppliers", response_model=List[SupplierOut])
+def list_suppliers(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles("owner", "inventory_manager")),
+):
+    return db.query(Supplier).order_by(Supplier.name).all()
+
+
+@app.post("/api/suppliers", response_model=SupplierOut, status_code=status.HTTP_201_CREATED)
+def create_supplier(
+    payload: SupplierCreate,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles("owner", "inventory_manager")),
+):
+    sup = Supplier(**payload.model_dump())
+    db.add(sup)
+    db.commit()
+    db.refresh(sup)
+    return sup
+
+
+# --- Products & Inventory ---
+
+@app.get("/api/products", response_model=List[ProductOut])
+def list_products(
+    search: Optional[str] = Query(default=None),
+    low_stock_only: bool = Query(default=False),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    query = db.query(Product).filter(Product.is_active.is_(True))
+    if search:
+        term = f"%{search.strip()}%"
+        query = query.filter(
+            or_(
+                Product.name_en.ilike(term),
+                Product.name_am.ilike(term),
+                Product.sku.ilike(term),
+                Product.category.ilike(term),
+            )
+        )
+    if low_stock_only:
+        query = query.filter(Product.stock_qty <= Product.min_stock_threshold)
+    products = query.order_by(Product.id).all()
+    return [serialize_product(p, current_user.role) for p in products]
+
+
+@app.post("/api/products", response_model=ProductOut, status_code=status.HTTP_201_CREATED)
+def create_product(
+    payload: ProductCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("owner", "inventory_manager")),
+):
+    if db.query(Product).filter(Product.sku == payload.sku).first():
+        raise HTTPException(status_code=400, detail="SKU already exists")
+    prod = Product(**payload.model_dump())
+    db.add(prod)
+    db.flush()
+    log_audit(db, current_user.id, "CREATE_PRODUCT", "product", prod.id, f"Added {prod.sku} ({prod.name_en})")
+    db.commit()
+    db.refresh(prod)
+    return serialize_product(prod, current_user.role)
+
+
+@app.patch("/api/products/{product_id}", response_model=ProductOut)
+def update_product(
+    product_id: int,
+    payload: ProductUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("owner", "inventory_manager")),
+):
+    prod = db.query(Product).filter(Product.id == product_id).first()
+    if not prod:
+        raise HTTPException(status_code=404, detail="Product not found")
+    updates = payload.model_dump(exclude_unset=True)
+    for k, v in updates.items():
+        setattr(prod, k, v)
+    log_audit(db, current_user.id, "UPDATE_PRODUCT", "product", prod.id, f"Updated fields: {list(updates.keys())}")
+    db.commit()
+    db.refresh(prod)
+    return serialize_product(prod, current_user.role)
+
+
+@app.post("/api/inventory/stock-in", response_model=StockPurchaseOut, status_code=status.HTTP_201_CREATED)
+def stock_in(
+    payload: StockInRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("owner", "inventory_manager")),
+):
+    prod = db.query(Product).filter(Product.id == payload.product_id, Product.is_active.is_(True)).first()
+    if not prod:
+        raise HTTPException(status_code=404, detail="Product not found")
+
+    unit_cost = payload.unit_cost if payload.unit_cost is not None else prod.cost_price
+    prod.stock_qty += payload.quantity
+    if payload.unit_cost is not None:
+        prod.cost_price = payload.unit_cost
+
+    purchase = StockPurchase(
+        product_id=prod.id,
+        supplier_id=payload.supplier_id or prod.supplier_id,
+        quantity=payload.quantity,
+        unit_cost=unit_cost,
+        total_cost=round(payload.quantity * unit_cost, 2),
+        recorded_by=current_user.id,
+        notes=payload.notes,
+    )
+    db.add(purchase)
+    db.flush()
+    log_audit(
+        db,
+        current_user.id,
+        "STOCK_IN",
+        "product",
+        prod.id,
+        f"Added +{payload.quantity} units to {prod.sku}; new stock={prod.stock_qty}",
+    )
+    db.commit()
+    db.refresh(purchase)
+    return purchase
+
+
+@app.get("/api/inventory/purchases", response_model=List[StockPurchaseOut])
+def list_purchases(
+    limit: int = Query(default=50, le=200),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles("owner", "inventory_manager")),
+):
+    return db.query(StockPurchase).order_by(StockPurchase.created_at.desc()).limit(limit).all()
+
+
+# --- POS & Sales ---
+
+@app.post("/api/sales", response_model=SaleOut, status_code=status.HTTP_201_CREATED)
+def create_sale(
+    payload: SaleCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    subtotal = 0.0
+    sale_items: List[SaleItem] = []
+
+    for item in payload.items:
+        prod = db.query(Product).filter(Product.id == item.product_id, Product.is_active.is_(True)).first()
+        if not prod:
+            raise HTTPException(status_code=404, detail=f"Product ID {item.product_id} not found")
+        if prod.stock_qty < item.quantity:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Insufficient stock for '{prod.name_en}': available {prod.stock_qty}, requested {item.quantity}",
+            )
+        prod.stock_qty -= item.quantity
+        line_total = round(prod.selling_price * item.quantity, 2)
+        subtotal += line_total
+        sale_items.append(
+            SaleItem(
+                product_id=prod.id,
+                quantity=item.quantity,
+                unit_price=prod.selling_price,
+                unit_cost=prod.cost_price,
+                line_total=line_total,
+            )
+        )
+
+    subtotal = round(subtotal, 2)
+    if payload.discount > subtotal:
+        raise HTTPException(status_code=400, detail="Discount cannot exceed subtotal")
+
+    total_amount = round(subtotal - payload.discount, 2)
+    receipt_no = f"RCP-{int(datetime.now(timezone.utc).timestamp() * 1000)}"
+
+    sale = Sale(
+        receipt_no=receipt_no,
+        cashier_id=current_user.id,
+        payment_method=payload.payment_method,
+        subtotal=subtotal,
+        discount=payload.discount,
+        total_amount=total_amount,
+        status="completed",
+        items=sale_items,
+    )
+    db.add(sale)
+    db.flush()
+    log_audit(db, current_user.id, "CREATE_SALE", "sale", sale.id, f"{sale.receipt_no} total={sale.total_amount}")
+    db.commit()
+
+    sale = (
+        db.query(Sale)
+        .options(joinedload(Sale.cashier), joinedload(Sale.items).joinedload(SaleItem.product))
+        .filter(Sale.id == sale.id)
+        .first()
+    )
+    return serialize_sale(sale)
+
+
+@app.get("/api/sales", response_model=List[SaleOut])
+def list_sales(
+    limit: int = Query(default=30, le=200),
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    sales = (
+        db.query(Sale)
+        .options(joinedload(Sale.cashier), joinedload(Sale.items).joinedload(SaleItem.product))
+        .order_by(Sale.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    return [serialize_sale(s) for s in sales]
+
+
+@app.post("/api/sales/{sale_id}/void", response_model=SaleOut)
+def void_sale(
+    sale_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("owner")),
+):
+    sale = (
+        db.query(Sale)
+        .options(joinedload(Sale.cashier), joinedload(Sale.items).joinedload(SaleItem.product))
+        .filter(Sale.id == sale_id)
+        .first()
+    )
+    if not sale:
+        raise HTTPException(status_code=404, detail="Sale not found")
+    if sale.status == "voided":
+        raise HTTPException(status_code=400, detail="Sale is already voided")
+
+    for it in sale.items:
+        if it.product:
+            it.product.stock_qty += it.quantity
+    sale.status = "voided"
+    log_audit(db, current_user.id, "VOID_SALE", "sale", sale.id, f"Voided {sale.receipt_no}")
+    db.commit()
+    db.refresh(sale)
+    return serialize_sale(sale)

@@ -1,0 +1,148 @@
+from datetime import datetime
+from typing import List, Optional
+from pydantic import BaseModel, Field
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class UserOut(BaseModel):
+    id: int
+    username: str
+    full_name: str
+    role: str
+    is_active: bool
+
+    class Config:
+        from_attributes = True
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserOut
+
+
+class UserCreate(BaseModel):
+    username: str = Field(min_length=3, max_length=50)
+    full_name: str = Field(min_length=2, max_length=120)
+    role: str = Field(pattern="^(owner|inventory_manager|cashier)$")
+    password: str = Field(min_length=4, max_length=100)
+
+
+class SupplierCreate(BaseModel):
+    name: str
+    phone: Optional[str] = None
+    email: Optional[str] = None
+    address: Optional[str] = None
+
+
+class SupplierOut(SupplierCreate):
+    id: int
+
+    class Config:
+        from_attributes = True
+
+
+class ProductCreate(BaseModel):
+    sku: str = Field(min_length=2, max_length=50)
+    name_en: str = Field(min_length=1, max_length=150)
+    name_am: str = Field(min_length=1, max_length=150)
+    category: str = "General"
+    unit: str = "pcs"
+    cost_price: float = Field(gt=0)
+    selling_price: float = Field(gt=0)
+    stock_qty: int = Field(ge=0, default=0)
+    min_stock_threshold: int = Field(ge=0, default=10)
+    supplier_id: Optional[int] = None
+
+
+class ProductUpdate(BaseModel):
+    name_en: Optional[str] = None
+    name_am: Optional[str] = None
+    category: Optional[str] = None
+    unit: Optional[str] = None
+    cost_price: Optional[float] = Field(default=None, gt=0)
+    selling_price: Optional[float] = Field(default=None, gt=0)
+    min_stock_threshold: Optional[int] = Field(default=None, ge=0)
+    supplier_id: Optional[int] = None
+    is_active: Optional[bool] = None
+
+
+class ProductOut(BaseModel):
+    id: int
+    sku: str
+    name_en: str
+    name_am: str
+    category: str
+    unit: str
+    cost_price: Optional[float] = None  # Hidden from cashier role
+    selling_price: float
+    stock_qty: int
+    min_stock_threshold: int
+    supplier_id: Optional[int]
+    is_active: bool
+    is_low_stock: bool = False
+
+    class Config:
+        from_attributes = True
+
+
+class StockInRequest(BaseModel):
+    product_id: int
+    quantity: int = Field(gt=0)
+    unit_cost: Optional[float] = Field(default=None, gt=0)
+    supplier_id: Optional[int] = None
+    notes: Optional[str] = None
+
+
+class StockPurchaseOut(BaseModel):
+    id: int
+    product_id: int
+    supplier_id: Optional[int]
+    quantity: int
+    unit_cost: float
+    total_cost: float
+    recorded_by: int
+    notes: Optional[str]
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class SaleItemIn(BaseModel):
+    product_id: int
+    quantity: int = Field(gt=0)
+
+
+class SaleCreate(BaseModel):
+    items: List[SaleItemIn] = Field(min_length=1)
+    payment_method: str = Field(default="cash", pattern="^(cash|telebirr|bank_transfer)$")
+    discount: float = Field(default=0.0, ge=0)
+
+
+class SaleItemOut(BaseModel):
+    id: int
+    product_id: int
+    product_name_en: str
+    product_name_am: str
+    quantity: int
+    unit_price: float
+    line_total: float
+
+
+class SaleOut(BaseModel):
+    id: int
+    receipt_no: str
+    cashier_id: int
+    cashier_name: str
+    payment_method: str
+    subtotal: float
+    discount: float
+    total_amount: float
+    status: str
+    created_at: datetime
+    items: List[SaleItemOut]
