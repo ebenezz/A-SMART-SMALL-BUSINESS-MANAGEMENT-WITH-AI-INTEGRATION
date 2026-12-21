@@ -1,7 +1,11 @@
 import React, { useEffect, useState } from "react";
 import {
   AlertTriangle,
+  BarChart3,
+  BrainCircuit,
+  Download,
   History,
+  Languages,
   LogOut,
   Package,
   Plus,
@@ -11,10 +15,11 @@ import {
   Store,
   Trash2,
 } from "lucide-react";
-import { api, getStoredToken, setStoredToken } from "./api";
-import type { Product, Sale, User } from "./types";
+import { api, downloadWithAuth, getStoredToken, setStoredToken } from "./api";
+import { translations, type Lang } from "./i18n";
+import type { Expense, ForecastResponse, PnLReport, Product, ProductForecast, Sale, User } from "./types";
 
-type Tab = "pos" | "inventory" | "sales";
+type Tab = "pos" | "inventory" | "sales" | "finance" | "forecast";
 
 interface CartItem {
   product: Product;
@@ -22,6 +27,9 @@ interface CartItem {
 }
 
 export default function App() {
+  const [lang, setLang] = useState<Lang>("en");
+  const t = translations[lang];
+
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [username, setUsername] = useState("");
@@ -58,6 +66,16 @@ export default function App() {
     min_stock_threshold: 10,
   });
 
+  // Finance state (Owner)
+  const [period, setPeriod] = useState<"daily" | "weekly" | "monthly">("monthly");
+  const [pnl, setPnl] = useState<PnLReport | null>(null);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [expForm, setExpForm] = useState({ category: "utilities", description: "", amount: 0 });
+
+  // Forecast state (Owner & Inventory Manager)
+  const [forecastData, setForecastData] = useState<ForecastResponse | null>(null);
+  const [selectedForecast, setSelectedForecast] = useState<ProductForecast | null>(null);
+
   useEffect(() => {
     const token = getStoredToken();
     if (!token) {
@@ -85,24 +103,44 @@ export default function App() {
 
   const loadSales = async () => {
     try {
-      const data = await api.getSales(30);
-      setSales(data);
+      setSales(await api.getSales(30));
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const loadFinance = async (p = period) => {
+    try {
+      const [pnlRes, expRes] = await Promise.all([api.getPnL(p), api.getExpenses()]);
+      setPnl(pnlRes);
+      setExpenses(expRes);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const loadForecast = async () => {
+    try {
+      const data = await api.getWeeklyForecast();
+      setForecastData(data);
+      if (data.forecasts.length > 0 && !selectedForecast) {
+        setSelectedForecast(data.forecasts[0]);
+      }
     } catch (e) {
       console.error(e);
     }
   };
 
   useEffect(() => {
-    if (user) {
-      loadProducts();
-    }
+    if (user) loadProducts();
   }, [user, search, lowStockOnly]);
 
   useEffect(() => {
-    if (user && tab === "sales") {
-      loadSales();
-    }
-  }, [user, tab]);
+    if (!user) return;
+    if (tab === "sales") loadSales();
+    if (tab === "finance" && user.role === "owner") loadFinance(period);
+    if (tab === "forecast" && (user.role === "owner" || user.role === "inventory_manager")) loadForecast();
+  }, [user, tab, period]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -115,11 +153,6 @@ export default function App() {
     } catch (err) {
       setLoginError(err instanceof Error ? err.message : "Login failed");
     }
-  };
-
-  const quickLogin = (u: string, p: string) => {
-    setUsername(u);
-    setPassword(p);
   };
 
   const logout = () => {
@@ -137,9 +170,7 @@ export default function App() {
           setPosError(`Max available stock reached for ${product.name_en}`);
           return prev;
         }
-        return prev.map((c) =>
-          c.product.id === product.id ? { ...c, quantity: c.quantity + 1 } : c
-        );
+        return prev.map((c) => (c.product.id === product.id ? { ...c, quantity: c.quantity + 1 } : c));
       }
       return [...prev, { product, quantity: 1 }];
     });
@@ -151,11 +182,7 @@ export default function App() {
       return;
     }
     setCart((prev) =>
-      prev.map((c) => {
-        if (c.product.id !== productId) return c;
-        const clamped = Math.min(qty, c.product.stock_qty);
-        return { ...c, quantity: clamped };
-      })
+      prev.map((c) => (c.product.id === productId ? { ...c, quantity: Math.min(qty, c.product.stock_qty) } : c))
     );
   };
 
@@ -183,11 +210,7 @@ export default function App() {
   const handleStockIn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!stockInProduct) return;
-    await api.stockIn({
-      product_id: stockInProduct.id,
-      quantity: stockInQty,
-      notes: stockInNotes || "Manual restock",
-    });
+    await api.stockIn({ product_id: stockInProduct.id, quantity: stockInQty, notes: stockInNotes || "Restock" });
     setStockInProduct(null);
     setStockInQty(10);
     setStockInNotes("");
@@ -198,17 +221,6 @@ export default function App() {
     e.preventDefault();
     await api.createProduct(newProd);
     setShowAddProduct(false);
-    setNewProd({
-      sku: "",
-      name_en: "",
-      name_am: "",
-      category: "Groceries",
-      unit: "pcs",
-      cost_price: 0,
-      selling_price: 0,
-      stock_qty: 0,
-      min_stock_threshold: 10,
-    });
     await loadProducts();
   };
 
@@ -218,60 +230,49 @@ export default function App() {
     await loadProducts();
   };
 
-  if (authLoading) {
-    return <div className="container">Loading...</div>;
-  }
+  const handleAddExpense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await api.createExpense(expForm);
+    setExpForm({ category: "utilities", description: "", amount: 0 });
+    await loadFinance(period);
+  };
+
+  if (authLoading) return <div className="container">Loading...</div>;
 
   if (!user) {
     return (
       <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: "1rem" }}>
-        <div className="card" style={{ maxWidth: 420, width: "100%" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.75rem" }}>
-            <Store size={24} color="#2563eb" />
-            <h2 style={{ margin: 0, fontSize: "1.2rem" }}>Smart Business System</h2>
+        <div className="card" style={{ maxWidth: 430, width: "100%" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+              <Store size={24} color="#2563eb" />
+              <h2 style={{ margin: 0, fontSize: "1.15rem" }}>{t.loginTitle}</h2>
+            </div>
+            <button className="btn btn-secondary" type="button" onClick={() => setLang(lang === "en" ? "am" : "en")}>
+              <Languages size={15} /> {lang === "en" ? "አማርኛ" : "English"}
+            </button>
           </div>
-          <p style={{ color: "#475569", fontSize: "0.88rem", marginTop: 0 }}>
-            Sign in with your role account (Day 1 MVP).
-          </p>
+          <p style={{ color: "#475569", fontSize: "0.88rem", marginTop: 0 }}>{t.loginSubtitle}</p>
           <form onSubmit={handleLogin} style={{ display: "grid", gap: "0.75rem" }}>
             <div>
-              <label style={{ fontSize: "0.85rem", fontWeight: 600 }}>Username</label>
-              <input
-                className="input"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-              />
+              <label style={{ fontSize: "0.85rem", fontWeight: 600 }}>{t.username}</label>
+              <input className="input" value={username} onChange={(e) => setUsername(e.target.value)} required />
             </div>
             <div>
-              <label style={{ fontSize: "0.85rem", fontWeight: 600 }}>Password</label>
-              <input
-                className="input"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
+              <label style={{ fontSize: "0.85rem", fontWeight: 600 }}>{t.password}</label>
+              <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
             </div>
             {loginError && <div style={{ color: "#dc2626", fontSize: "0.85rem" }}>{loginError}</div>}
             <button className="btn btn-primary" type="submit" style={{ justifyContent: "center" }}>
-              Sign In
+              {t.signIn}
             </button>
           </form>
           <div style={{ marginTop: "1rem", borderTop: "1px solid #e2e8f0", paddingTop: "0.75rem" }}>
-            <div style={{ fontSize: "0.78rem", color: "#64748b", marginBottom: "0.4rem" }}>
-              Quick-fill demo roles:
-            </div>
+            <div style={{ fontSize: "0.78rem", color: "#64748b", marginBottom: "0.4rem" }}>{t.quickFill}</div>
             <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
-              <button className="btn btn-secondary" type="button" onClick={() => quickLogin("owner", "owner123")}>
-                Owner
-              </button>
-              <button className="btn btn-secondary" type="button" onClick={() => quickLogin("manager", "manager123")}>
-                Inv. Manager
-              </button>
-              <button className="btn btn-secondary" type="button" onClick={() => quickLogin("cashier", "cashier123")}>
-                Cashier
-              </button>
+              <button className="btn btn-secondary" type="button" onClick={() => { setUsername("owner"); setPassword("owner123"); }}>Owner</button>
+              <button className="btn btn-secondary" type="button" onClick={() => { setUsername("manager"); setPassword("manager123"); }}>Inv. Manager</button>
+              <button className="btn btn-secondary" type="button" onClick={() => { setUsername("cashier"); setPassword("cashier123"); }}>Cashier</button>
             </div>
           </div>
         </div>
@@ -280,33 +281,44 @@ export default function App() {
   }
 
   const canManageInventory = user.role === "owner" || user.role === "inventory_manager";
+  const isOwner = user.role === "owner";
 
   return (
     <div className="layout">
       <header className="topbar">
         <div className="brand">
           <Store size={20} />
-          <span>Smart Business</span>
+          <span>{t.appTitle}</span>
         </div>
 
-        <nav className="nav-tabs">
+        <nav className="nav-tabs" style={{ flexWrap: "wrap" }}>
           <button className={`tab-btn ${tab === "pos" ? "active" : ""}`} onClick={() => setTab("pos")}>
-            <ShoppingCart size={16} /> POS / Sales
+            <ShoppingCart size={16} /> {t.posTab}
           </button>
           {canManageInventory && (
-            <button
-              className={`tab-btn ${tab === "inventory" ? "active" : ""}`}
-              onClick={() => setTab("inventory")}
-            >
-              <Package size={16} /> Inventory
+            <button className={`tab-btn ${tab === "inventory" ? "active" : ""}`} onClick={() => setTab("inventory")}>
+              <Package size={16} /> {t.inventoryTab}
+            </button>
+          )}
+          {canManageInventory && (
+            <button className={`tab-btn ${tab === "forecast" ? "active" : ""}`} onClick={() => setTab("forecast")}>
+              <BrainCircuit size={16} /> {t.forecastTab}
+            </button>
+          )}
+          {isOwner && (
+            <button className={`tab-btn ${tab === "finance" ? "active" : ""}`} onClick={() => setTab("finance")}>
+              <BarChart3 size={16} /> {t.financeTab}
             </button>
           )}
           <button className={`tab-btn ${tab === "sales" ? "active" : ""}`} onClick={() => setTab("sales")}>
-            <History size={16} /> Sales History
+            <History size={16} /> {t.salesTab}
           </button>
         </nav>
 
         <div className="user-pill">
+          <button className="tab-btn" onClick={() => setLang(lang === "en" ? "am" : "en")}>
+            <Languages size={15} /> {lang === "en" ? "አማርኛ" : "EN"}
+          </button>
           <span>{user.full_name}</span>
           <span className="role-badge">{user.role.replace("_", " ")}</span>
           <button className="tab-btn" onClick={logout} title="Logout">
@@ -323,7 +335,7 @@ export default function App() {
                 <Search size={18} color="#64748b" />
                 <input
                   className="input"
-                  placeholder="Search product (English / አማርኛ / SKU)..."
+                  placeholder={t.searchPlaceholder}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
@@ -336,9 +348,11 @@ export default function App() {
                     disabled={p.stock_qty <= 0}
                     onClick={() => addToCart(p)}
                   >
-                    <div style={{ fontWeight: 600, fontSize: "0.92rem" }}>{p.name_en}</div>
-                    <div style={{ fontSize: "0.82rem", color: "#475569", marginBottom: "0.4rem" }}>
-                      {p.name_am}
+                    <div style={{ fontWeight: 600, fontSize: "0.92rem" }}>
+                      {lang === "am" ? p.name_am : p.name_en}
+                    </div>
+                    <div style={{ fontSize: "0.8rem", color: "#475569", marginBottom: "0.4rem" }}>
+                      {lang === "am" ? p.name_en : p.name_am}
                     </div>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <strong style={{ color: "#2563eb" }}>{p.selling_price.toFixed(2)} ETB</strong>
@@ -353,25 +367,18 @@ export default function App() {
 
             <div className="card">
               <h3 style={{ marginTop: 0, display: "flex", alignItems: "center", gap: "0.4rem" }}>
-                <ShoppingCart size={18} /> Current Sale
+                <ShoppingCart size={18} /> {t.currentSale}
               </h3>
               {cart.length === 0 ? (
-                <p style={{ color: "#64748b", fontSize: "0.9rem" }}>Select products to add to cart.</p>
+                <p style={{ color: "#64748b", fontSize: "0.9rem" }}>{t.selectProducts}</p>
               ) : (
                 <div style={{ display: "grid", gap: "0.5rem" }}>
                   {cart.map((c) => (
-                    <div
-                      key={c.product.id}
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        borderBottom: "1px solid #e2e8f0",
-                        paddingBottom: "0.4rem",
-                      }}
-                    >
+                    <div key={c.product.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #e2e8f0", paddingBottom: "0.4rem" }}>
                       <div>
-                        <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>{c.product.name_en}</div>
+                        <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>
+                          {lang === "am" ? c.product.name_am : c.product.name_en}
+                        </div>
                         <div style={{ fontSize: "0.78rem", color: "#64748b" }}>
                           {c.product.selling_price.toFixed(2)} ETB × {c.quantity}
                         </div>
@@ -385,11 +392,7 @@ export default function App() {
                           onChange={(e) => updateCartQty(c.product.id, Number(e.target.value))}
                           style={{ width: 56, padding: "0.25rem" }}
                         />
-                        <button
-                          className="btn btn-secondary"
-                          onClick={() => updateCartQty(c.product.id, 0)}
-                          style={{ padding: "0.3rem 0.5rem" }}
-                        >
+                        <button className="btn btn-secondary" onClick={() => updateCartQty(c.product.id, 0)} style={{ padding: "0.3rem 0.5rem" }}>
                           <Trash2 size={14} />
                         </button>
                       </div>
@@ -400,46 +403,30 @@ export default function App() {
 
               <div style={{ marginTop: "1rem", display: "grid", gap: "0.6rem" }}>
                 <div>
-                  <label style={{ fontSize: "0.82rem", fontWeight: 600 }}>Payment Method</label>
-                  <select
-                    className="input"
-                    value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value as "cash" | "telebirr" | "bank_transfer")}
-                  >
+                  <label style={{ fontSize: "0.82rem", fontWeight: 600 }}>{t.paymentMethod}</label>
+                  <select className="input" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as "cash" | "telebirr" | "bank_transfer")}>
                     <option value="cash">Cash</option>
                     <option value="telebirr">Telebirr</option>
                     <option value="bank_transfer">Bank Transfer</option>
                   </select>
                 </div>
                 <div>
-                  <label style={{ fontSize: "0.82rem", fontWeight: 600 }}>Discount (ETB)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={subtotal}
-                    className="input"
-                    value={discount}
-                    onChange={(e) => setDiscount(Number(e.target.value) || 0)}
-                  />
+                  <label style={{ fontSize: "0.82rem", fontWeight: 600 }}>{t.discount}</label>
+                  <input type="number" min={0} max={subtotal} className="input" value={discount} onChange={(e) => setDiscount(Number(e.target.value) || 0)} />
                 </div>
                 <div style={{ borderTop: "1px solid #e2e8f0", paddingTop: "0.6rem", fontSize: "0.95rem" }}>
                   <div style={{ display: "flex", justifyContent: "space-between" }}>
-                    <span>Subtotal:</span>
+                    <span>{t.subtotal}:</span>
                     <span>{subtotal.toFixed(2)} ETB</span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, fontSize: "1.1rem", marginTop: "0.25rem" }}>
-                    <span>Total:</span>
+                    <span>{t.total}:</span>
                     <span>{total.toFixed(2)} ETB</span>
                   </div>
                 </div>
                 {posError && <div style={{ color: "#dc2626", fontSize: "0.85rem" }}>{posError}</div>}
-                <button
-                  className="btn btn-primary"
-                  disabled={cart.length === 0}
-                  onClick={checkout}
-                  style={{ justifyContent: "center", padding: "0.65rem" }}
-                >
-                  <Receipt size={16} /> Complete Sale
+                <button className="btn btn-primary" disabled={cart.length === 0} onClick={checkout} style={{ justifyContent: "center", padding: "0.65rem" }}>
+                  <Receipt size={16} /> {t.completeSale}
                 </button>
               </div>
             </div>
@@ -449,29 +436,18 @@ export default function App() {
         {tab === "inventory" && canManageInventory && (
           <div className="card">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem", marginBottom: "1rem" }}>
-              <h3 style={{ margin: 0 }}>Inventory & Stock Control</h3>
+              <h3 style={{ margin: 0 }}>{t.inventoryTitle}</h3>
               <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
-                <input
-                  className="input"
-                  style={{ width: 220 }}
-                  placeholder="Search SKU / EN / አማርኛ..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
+                <input className="input" style={{ width: 220 }} placeholder={t.searchPlaceholder} value={search} onChange={(e) => setSearch(e.target.value)} />
                 <label style={{ display: "flex", alignItems: "center", gap: "0.3rem", fontSize: "0.85rem" }}>
-                  <input
-                    type="checkbox"
-                    checked={lowStockOnly}
-                    onChange={(e) => setLowStockOnly(e.target.checked)}
-                  />
-                  <AlertTriangle size={14} color="#dc2626" /> Low Stock Only
+                  <input type="checkbox" checked={lowStockOnly} onChange={(e) => setLowStockOnly(e.target.checked)} />
+                  <AlertTriangle size={14} color="#dc2626" /> {t.lowStockOnly}
                 </label>
                 <button className="btn btn-primary" onClick={() => setShowAddProduct(true)}>
-                  <Plus size={16} /> Add Product
+                  <Plus size={16} /> {t.addProduct}
                 </button>
               </div>
             </div>
-
             <div style={{ overflowX: "auto" }}>
               <table className="table">
                 <thead>
@@ -479,11 +455,10 @@ export default function App() {
                     <th>SKU</th>
                     <th>Name (EN)</th>
                     <th>Name (አማርኛ)</th>
-                    <th>Category</th>
                     <th>Cost (ETB)</th>
                     <th>Sell (ETB)</th>
                     <th>Stock</th>
-                    <th>Status</th>
+                    <th>{t.status}</th>
                     <th>Action</th>
                   </tr>
                 </thead>
@@ -493,23 +468,16 @@ export default function App() {
                       <td>{p.sku}</td>
                       <td>{p.name_en}</td>
                       <td>{p.name_am}</td>
-                      <td>{p.category}</td>
                       <td>{p.cost_price?.toFixed(2)}</td>
                       <td>{p.selling_price.toFixed(2)}</td>
+                      <td>{p.stock_qty} {p.unit}</td>
                       <td>
-                        {p.stock_qty} {p.unit}
+                        <span className={p.is_low_stock ? "badge-low" : "badge-ok"}>
+                          {p.is_low_stock ? t.lowStock : t.inStock}
+                        </span>
                       </td>
                       <td>
-                        {p.is_low_stock ? (
-                          <span className="badge-low">Low Stock (≤{p.min_stock_threshold})</span>
-                        ) : (
-                          <span className="badge-ok">In Stock</span>
-                        )}
-                      </td>
-                      <td>
-                        <button className="btn btn-secondary" onClick={() => setStockInProduct(p)}>
-                          + Stock In
-                        </button>
+                        <button className="btn btn-secondary" onClick={() => setStockInProduct(p)}>{t.stockIn}</button>
                       </td>
                     </tr>
                   ))}
@@ -519,21 +487,176 @@ export default function App() {
           </div>
         )}
 
+        {tab === "forecast" && canManageInventory && forecastData && (
+          <div style={{ display: "grid", gap: "1rem" }}>
+            <div className="card">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
+                <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: "0.45rem" }}>
+                  <BrainCircuit size={20} color="#2563eb" /> {t.forecastTitle}
+                </h3>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "0.75rem", marginTop: "1rem" }}>
+                <div className="card" style={{ background: "#fef2f2" }}>
+                  <div style={{ fontSize: "0.8rem", color: "#991b1b" }}>{t.reorderNowCount}</div>
+                  <div style={{ fontSize: "1.5rem", fontWeight: 700, color: "#b91c1c" }}>{forecastData.summary.reorder_now_count}</div>
+                </div>
+                <div className="card" style={{ background: "#fffbeb" }}>
+                  <div style={{ fontSize: "0.8rem", color: "#92400e" }}>{t.watchCount}</div>
+                  <div style={{ fontSize: "1.5rem", fontWeight: 700, color: "#b45309" }}>{forecastData.summary.watch_count}</div>
+                </div>
+                <div className="card" style={{ background: "#f8fafc" }}>
+                  <div style={{ fontSize: "0.8rem", color: "#475569" }}>{t.avgMae}</div>
+                  <div style={{ fontSize: "1.5rem", fontWeight: 700 }}>{forecastData.summary.avg_mae} units/day</div>
+                </div>
+                <div className="card" style={{ background: "#f8fafc" }}>
+                  <div style={{ fontSize: "0.8rem", color: "#475569" }}>{t.avgMape}</div>
+                  <div style={{ fontSize: "1.5rem", fontWeight: 700 }}>{forecastData.summary.avg_mape}%</div>
+                </div>
+              </div>
+            </div>
+
+            {selectedForecast && (
+              <div className="card">
+                <div style={{ fontWeight: 600, marginBottom: "0.6rem" }}>
+                  {t.trendPreview}: {lang === "am" ? selectedForecast.name_am : selectedForecast.name_en}
+                </div>
+                <div style={{ display: "flex", alignItems: "flex-end", gap: "6px", height: "120px", padding: "0.5rem 0", borderBottom: "1px solid #cbd5e1" }}>
+                  {[
+                    ...selectedForecast.recent_14_days.map((d) => ({ label: d.date.slice(5), val: d.actual, pred: false })),
+                    ...selectedForecast.next_7_days.map((d) => ({ label: d.date.slice(5), val: d.predicted, pred: true })),
+                  ].map((bar, idx, arr) => {
+                    const maxVal = Math.max(1, ...arr.map((a) => a.val));
+                    const h = Math.max(6, Math.round((bar.val / maxVal) * 95));
+                    return (
+                      <div key={idx} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: "3px" }} title={`${bar.label}: ${bar.val}`}>
+                        <div style={{ width: "100%", height: `${h}px`, background: bar.pred ? "#2563eb" : "#94a3b8", borderRadius: "3px 3px 0 0" }} />
+                        <span style={{ fontSize: "0.62rem", color: "#64748b" }}>{idx % 3 === 0 ? bar.label : ""}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div style={{ display: "flex", gap: "1rem", fontSize: "0.78rem", marginTop: "0.4rem", color: "#475569" }}>
+                  <span>■ Gray: Historical Daily Sales</span>
+                  <span style={{ color: "#2563eb" }}>■ Blue: AI Predicted Next 7 Days</span>
+                </div>
+              </div>
+            )}
+
+            <div className="card" style={{ overflowX: "auto" }}>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th>{t.currentStock}</th>
+                    <th>{t.predictedDemand}</th>
+                    <th>{t.safetyStock}</th>
+                    <th>{t.suggestedReorder}</th>
+                    <th>MAE</th>
+                    <th>{t.status}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {forecastData.forecasts.map((f) => (
+                    <tr key={f.product_id} onClick={() => setSelectedForecast(f)} style={{ cursor: "pointer", background: selectedForecast?.product_id === f.product_id ? "#eff6ff" : undefined }}>
+                      <td>
+                        <strong>{lang === "am" ? f.name_am : f.name_en}</strong>
+                        <div style={{ fontSize: "0.75rem", color: "#64748b" }}>{f.sku} • {f.method}</div>
+                      </td>
+                      <td>{f.current_stock} {f.unit}</td>
+                      <td><strong>{f.predicted_weekly_demand}</strong> {f.unit}</td>
+                      <td>{f.safety_stock} {f.unit}</td>
+                      <td><strong style={{ color: f.suggested_reorder_qty > 0 ? "#dc2626" : "#15803d" }}>{f.suggested_reorder_qty} {f.unit}</strong></td>
+                      <td>{f.mae}</td>
+                      <td>
+                        <span className={f.urgency === "ok" ? "badge-ok" : "badge-low"}>
+                          {f.urgency === "reorder_now" ? t.reorderNow : f.urgency === "watch" ? t.watch : t.ok}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {tab === "finance" && isOwner && pnl && (
+          <div style={{ display: "grid", gap: "1rem" }}>
+            <div className="card">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
+                <h3 style={{ margin: 0 }}>{t.financeTitle}</h3>
+                <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                  {(["daily", "weekly", "monthly"] as const).map((p) => (
+                    <button key={p} className={`btn ${period === p ? "btn-primary" : "btn-secondary"}`} onClick={() => setPeriod(p)}>
+                      {t[p]}
+                    </button>
+                  ))}
+                  <button className="btn btn-secondary" onClick={() => downloadWithAuth(`/api/finance/export/csv?period=${period}`, `pnl_${period}.csv`)}>
+                    <Download size={15} /> {t.downloadCsv}
+                  </button>
+                  <button className="btn btn-secondary" onClick={() => downloadWithAuth(`/api/finance/export/pdf?period=${period}`, `pnl_${period}.pdf`)}>
+                    <Download size={15} /> {t.downloadPdf}
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))", gap: "0.75rem", marginTop: "1rem" }}>
+                <div className="card"><div style={{ fontSize: "0.8rem", color: "#64748b" }}>{t.revenue}</div><div style={{ fontSize: "1.3rem", fontWeight: 700 }}>{pnl.revenue.toLocaleString()} ETB</div></div>
+                <div className="card"><div style={{ fontSize: "0.8rem", color: "#64748b" }}>{t.cogs}</div><div style={{ fontSize: "1.3rem", fontWeight: 700 }}>{pnl.cogs.toLocaleString()} ETB</div></div>
+                <div className="card"><div style={{ fontSize: "0.8rem", color: "#64748b" }}>{t.grossProfit}</div><div style={{ fontSize: "1.3rem", fontWeight: 700, color: "#2563eb" }}>{pnl.gross_profit.toLocaleString()} ETB</div></div>
+                <div className="card"><div style={{ fontSize: "0.8rem", color: "#64748b" }}>{t.expenses}</div><div style={{ fontSize: "1.3rem", fontWeight: 700, color: "#dc2626" }}>{pnl.total_expenses.toLocaleString()} ETB</div></div>
+                <div className="card" style={{ background: pnl.net_profit >= 0 ? "#f0fdf4" : "#fef2f2" }}>
+                  <div style={{ fontSize: "0.8rem", color: "#475569" }}>{t.netProfit}</div>
+                  <div style={{ fontSize: "1.3rem", fontWeight: 700, color: pnl.net_profit >= 0 ? "#15803d" : "#b91c1c" }}>{pnl.net_profit.toLocaleString()} ETB</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="pos-grid">
+              <div className="card">
+                <h4 style={{ marginTop: 0 }}>{t.logExpense}</h4>
+                <form onSubmit={handleAddExpense} style={{ display: "grid", gap: "0.6rem" }}>
+                  <select className="input" value={expForm.category} onChange={(e) => setExpForm({ ...expForm, category: e.target.value })}>
+                    <option value="rent">Rent</option>
+                    <option value="utilities">Utilities</option>
+                    <option value="salary">Salary</option>
+                    <option value="transport">Transport</option>
+                    <option value="other">Other</option>
+                  </select>
+                  <input className="input" placeholder="Description" value={expForm.description} onChange={(e) => setExpForm({ ...expForm, description: e.target.value })} required />
+                  <input type="number" step="0.01" min={1} className="input" placeholder="Amount (ETB)" value={expForm.amount || ""} onChange={(e) => setExpForm({ ...expForm, amount: Number(e.target.value) })} required />
+                  <button className="btn btn-primary" type="submit">{t.addExpense}</button>
+                </form>
+              </div>
+              <div className="card" style={{ overflowX: "auto" }}>
+                <h4 style={{ marginTop: 0 }}>{t.expenses}</h4>
+                <table className="table">
+                  <thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Amount</th></tr></thead>
+                  <tbody>
+                    {expenses.map((ex) => (
+                      <tr key={ex.id}>
+                        <td>{new Date(ex.expense_date).toLocaleDateString()}</td>
+                        <td style={{ textTransform: "capitalize" }}>{ex.category}</td>
+                        <td>{ex.description}</td>
+                        <td><strong>{ex.amount.toFixed(2)} ETB</strong></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
         {tab === "sales" && (
           <div className="card">
-            <h3 style={{ marginTop: 0 }}>Recent Sales Transactions</h3>
+            <h3 style={{ marginTop: 0 }}>{t.recentSales}</h3>
             <div style={{ overflowX: "auto" }}>
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Receipt #</th>
-                    <th>Date</th>
-                    <th>Cashier</th>
-                    <th>Method</th>
-                    <th>Items</th>
-                    <th>Total (ETB)</th>
-                    <th>Status</th>
-                    {user.role === "owner" && <th>Action</th>}
+                    <th>Receipt #</th><th>Date</th><th>Cashier</th><th>Method</th><th>Items</th><th>Total (ETB)</th><th>{t.status}</th>
+                    {isOwner && <th>Action</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -544,20 +667,12 @@ export default function App() {
                       <td>{s.cashier_name}</td>
                       <td style={{ textTransform: "capitalize" }}>{s.payment_method.replace("_", " ")}</td>
                       <td>{s.items.reduce((a, b) => a + b.quantity, 0)}</td>
-                      <td>
-                        <strong>{s.total_amount.toFixed(2)}</strong>
-                      </td>
-                      <td>
-                        <span className={s.status === "voided" ? "badge-low" : "badge-ok"}>
-                          {s.status}
-                        </span>
-                      </td>
-                      {user.role === "owner" && (
+                      <td><strong>{s.total_amount.toFixed(2)}</strong></td>
+                      <td><span className={s.status === "voided" ? "badge-low" : "badge-ok"}>{s.status}</span></td>
+                      {isOwner && (
                         <td>
                           {s.status === "completed" && (
-                            <button className="btn btn-danger" onClick={() => handleVoidSale(s.id)}>
-                              Void
-                            </button>
+                            <button className="btn btn-danger" onClick={() => handleVoidSale(s.id)}>{t.voidSale}</button>
                           )}
                         </td>
                       )}
@@ -578,13 +693,7 @@ export default function App() {
               Payment: {receiptModal.payment_method.toUpperCase()} | Cashier: {receiptModal.cashier_name}
             </p>
             <table className="table">
-              <thead>
-                <tr>
-                  <th>Item</th>
-                  <th>Qty</th>
-                  <th>Total</th>
-                </tr>
-              </thead>
+              <thead><tr><th>Item</th><th>Qty</th><th>Total</th></tr></thead>
               <tbody>
                 {receiptModal.items.map((it) => (
                   <tr key={it.id}>
@@ -599,12 +708,8 @@ export default function App() {
               Total Paid: {receiptModal.total_amount.toFixed(2)} ETB
             </div>
             <div style={{ marginTop: "1rem", display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
-              <button className="btn btn-secondary" onClick={() => window.print()}>
-                Print
-              </button>
-              <button className="btn btn-primary" onClick={() => setReceiptModal(null)}>
-                Done
-              </button>
+              <button className="btn btn-secondary" onClick={() => window.print()}>Print</button>
+              <button className="btn btn-primary" onClick={() => setReceiptModal(null)}>Done</button>
             </div>
           </div>
         </div>
@@ -615,33 +720,11 @@ export default function App() {
           <div className="modal">
             <h3 style={{ marginTop: 0 }}>Stock In: {stockInProduct.name_en}</h3>
             <form onSubmit={handleStockIn} style={{ display: "grid", gap: "0.75rem" }}>
-              <div>
-                <label style={{ fontSize: "0.85rem", fontWeight: 600 }}>Quantity to Add</label>
-                <input
-                  type="number"
-                  min={1}
-                  className="input"
-                  value={stockInQty}
-                  onChange={(e) => setStockInQty(Number(e.target.value))}
-                  required
-                />
-              </div>
-              <div>
-                <label style={{ fontSize: "0.85rem", fontWeight: 600 }}>Notes</label>
-                <input
-                  className="input"
-                  value={stockInNotes}
-                  onChange={(e) => setStockInNotes(e.target.value)}
-                  placeholder="Supplier invoice / batch note"
-                />
-              </div>
+              <input type="number" min={1} className="input" value={stockInQty} onChange={(e) => setStockInQty(Number(e.target.value))} required />
+              <input className="input" value={stockInNotes} onChange={(e) => setStockInNotes(e.target.value)} placeholder="Supplier invoice / batch note" />
               <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setStockInProduct(null)}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  Save Stock In
-                </button>
+                <button type="button" className="btn btn-secondary" onClick={() => setStockInProduct(null)}>Cancel</button>
+                <button type="submit" className="btn btn-primary">Save Stock In</button>
               </div>
             </form>
           </div>
@@ -651,71 +734,22 @@ export default function App() {
       {showAddProduct && (
         <div className="modal-backdrop">
           <div className="modal">
-            <h3 style={{ marginTop: 0 }}>Add New Bilingual Product</h3>
+            <h3 style={{ marginTop: 0 }}>{t.addProduct}</h3>
             <form onSubmit={handleCreateProduct} style={{ display: "grid", gap: "0.6rem" }}>
-              <input
-                className="input"
-                placeholder="SKU (e.g. SKU-017)"
-                value={newProd.sku}
-                onChange={(e) => setNewProd({ ...newProd, sku: e.target.value })}
-                required
-              />
-              <input
-                className="input"
-                placeholder="Product Name (English)"
-                value={newProd.name_en}
-                onChange={(e) => setNewProd({ ...newProd, name_en: e.target.value })}
-                required
-              />
-              <input
-                className="input"
-                placeholder="Product Name (አማርኛ)"
-                value={newProd.name_am}
-                onChange={(e) => setNewProd({ ...newProd, name_am: e.target.value })}
-                required
-              />
+              <input className="input" placeholder="SKU (e.g. SKU-017)" value={newProd.sku} onChange={(e) => setNewProd({ ...newProd, sku: e.target.value })} required />
+              <input className="input" placeholder="Product Name (English)" value={newProd.name_en} onChange={(e) => setNewProd({ ...newProd, name_en: e.target.value })} required />
+              <input className="input" placeholder="Product Name (አማርኛ)" value={newProd.name_am} onChange={(e) => setNewProd({ ...newProd, name_am: e.target.value })} required />
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem" }}>
-                <input
-                  type="number"
-                  step="0.01"
-                  className="input"
-                  placeholder="Cost Price (ETB)"
-                  onChange={(e) => setNewProd({ ...newProd, cost_price: Number(e.target.value) })}
-                  required
-                />
-                <input
-                  type="number"
-                  step="0.01"
-                  className="input"
-                  placeholder="Selling Price (ETB)"
-                  onChange={(e) => setNewProd({ ...newProd, selling_price: Number(e.target.value) })}
-                  required
-                />
+                <input type="number" step="0.01" className="input" placeholder="Cost Price (ETB)" onChange={(e) => setNewProd({ ...newProd, cost_price: Number(e.target.value) })} required />
+                <input type="number" step="0.01" className="input" placeholder="Selling Price (ETB)" onChange={(e) => setNewProd({ ...newProd, selling_price: Number(e.target.value) })} required />
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem" }}>
-                <input
-                  type="number"
-                  className="input"
-                  placeholder="Initial Stock Qty"
-                  onChange={(e) => setNewProd({ ...newProd, stock_qty: Number(e.target.value) })}
-                  required
-                />
-                <input
-                  type="number"
-                  className="input"
-                  placeholder="Min Stock Alert"
-                  defaultValue={10}
-                  onChange={(e) => setNewProd({ ...newProd, min_stock_threshold: Number(e.target.value) })}
-                  required
-                />
+                <input type="number" className="input" placeholder="Initial Stock Qty" onChange={(e) => setNewProd({ ...newProd, stock_qty: Number(e.target.value) })} required />
+                <input type="number" className="input" placeholder="Min Stock Alert" defaultValue={10} onChange={(e) => setNewProd({ ...newProd, min_stock_threshold: Number(e.target.value) })} required />
               </div>
               <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", marginTop: "0.4rem" }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setShowAddProduct(false)}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  Create Product
-                </button>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowAddProduct(false)}>Cancel</button>
+                <button type="submit" className="btn btn-primary">Create Product</button>
               </div>
             </form>
           </div>

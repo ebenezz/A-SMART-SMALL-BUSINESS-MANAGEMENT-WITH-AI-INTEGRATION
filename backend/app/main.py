@@ -3,13 +3,18 @@ from datetime import datetime, timezone
 from typing import List, Optional
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
 from .auth import create_access_token, get_current_user, hash_password, require_roles, verify_password
 from .database import get_db
-from .models import AuditLog, Product, Sale, SaleItem, StockPurchase, Supplier, User
+from .finance import compute_pnl, export_pnl_csv, export_pnl_pdf
+from .forecasting import generate_weekly_forecasts
+from .models import AuditLog, Expense, Product, Sale, SaleItem, StockPurchase, Supplier, User
 from .schemas import (
+    ExpenseCreate,
+    ExpenseOut,
     LoginRequest,
     ProductCreate,
     ProductOut,
@@ -387,3 +392,83 @@ def void_sale(
     db.commit()
     db.refresh(sale)
     return serialize_sale(sale)
+
+
+# --- Automated Financial Reporting (Owner Only) ---
+
+@app.get("/api/finance/expenses", response_model=List[ExpenseOut])
+def list_expenses(
+    limit: int = Query(default=50, le=200),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles("owner")),
+):
+    return db.query(Expense).order_by(Expense.expense_date.desc()).limit(limit).all()
+
+
+@app.post("/api/finance/expenses", response_model=ExpenseOut, status_code=status.HTTP_201_CREATED)
+def create_expense(
+    payload: ExpenseCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("owner")),
+):
+    exp = Expense(
+        category=payload.category,
+        description=payload.description,
+        amount=payload.amount,
+        recorded_by=current_user.id,
+    )
+    db.add(exp)
+    db.flush()
+    log_audit(db, current_user.id, "CREATE_EXPENSE", "expense", exp.id, f"{exp.category}: {exp.amount}")
+    db.commit()
+    db.refresh(exp)
+    return exp
+
+
+@app.get("/api/finance/pnl")
+def get_pnl(
+    period: str = Query(default="monthly", pattern="^(daily|weekly|monthly)$"),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles("owner")),
+):
+    return compute_pnl(db, period=period)
+
+
+@app.get("/api/finance/export/csv")
+def download_pnl_csv(
+    period: str = Query(default="monthly", pattern="^(daily|weekly|monthly)$"),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles("owner")),
+):
+    pnl = compute_pnl(db, period=period)
+    data = export_pnl_csv(pnl)
+    return Response(
+        content=data,
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="pnl_{period}.csv"'},
+    )
+
+
+@app.get("/api/finance/export/pdf")
+def download_pnl_pdf(
+    period: str = Query(default="monthly", pattern="^(daily|weekly|monthly)$"),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles("owner")),
+):
+    pnl = compute_pnl(db, period=period)
+    data = export_pnl_pdf(pnl)
+    return Response(
+        content=data,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="pnl_{period}.pdf"'},
+    )
+
+
+# --- AI Sales Forecasting & Smart Reordering (Owner & Inventory Manager) ---
+
+@app.get("/api/forecast/weekly")
+def get_weekly_forecast(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles("owner", "inventory_manager")),
+):
+    return generate_weekly_forecasts(db)

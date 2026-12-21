@@ -1,4 +1,4 @@
-import type { Product, Sale, User } from "./types";
+import type { Expense, ForecastResponse, PnLReport, Product, Sale, User } from "./types";
 
 const TOKEN_KEY = "sbms_token";
 
@@ -29,6 +29,21 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     throw new Error(err.detail || "Request failed");
   }
   return res.json() as Promise<T>;
+}
+
+export async function downloadWithAuth(path: string, filename: string): Promise<void> {
+  const token = getStoredToken();
+  const res = await fetch(path, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) throw new Error("Export failed");
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 export const api = {
@@ -78,4 +93,13 @@ export const api = {
     request<Sale>(`/api/sales/${saleId}/void`, {
       method: "POST",
     }),
+  getPnL: (period: "daily" | "weekly" | "monthly") =>
+    request<PnLReport>(`/api/finance/pnl?period=${period}`),
+  getExpenses: () => request<Expense[]>("/api/finance/expenses"),
+  createExpense: (payload: { category: string; description: string; amount: number }) =>
+    request<Expense>("/api/finance/expenses", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getWeeklyForecast: () => request<ForecastResponse>("/api/forecast/weekly"),
 };

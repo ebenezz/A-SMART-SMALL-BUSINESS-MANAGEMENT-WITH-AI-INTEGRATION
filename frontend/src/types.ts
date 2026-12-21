@@ -47,3 +47,57 @@ export interface Sale {
   created_at: string;
   items: SaleItem[];
 }
+
+export interface Expense {
+  id: number;
+  category: string;
+  description: string;
+  amount: number;
+  recorded_by: number;
+  expense_date: string;
+}
+
+export interface PnLReport {
+  period: "daily" | "weekly" | "monthly";
+  start_date: string;
+  end_date: string;
+  transaction_count: number;
+  revenue: number;
+  cogs: number;
+  gross_profit: number;
+  total_expenses: number;
+  net_profit: number;
+  expense_breakdown: Record<string, number>;
+  daily_trend: { date: string; revenue: number; gross_profit: number; expenses: number }[];
+}
+
+export interface ProductForecast {
+  product_id: number;
+  sku: string;
+  name_en: string;
+  name_am: string;
+  unit: string;
+  current_stock: number;
+  min_stock_threshold: number;
+  predicted_weekly_demand: number;
+  safety_stock: number;
+  suggested_reorder_qty: number;
+  urgency: "reorder_now" | "watch" | "ok";
+  method: string;
+  mae: number;
+  mape: number;
+  recent_14_days: { date: string; actual: number }[];
+  next_7_days: { date: string; predicted: number }[];
+}
+
+export interface ForecastResponse {
+  generated_at: string;
+  summary: {
+    total_products: number;
+    reorder_now_count: number;
+    watch_count: number;
+    avg_mae: number;
+    avg_mape: number;
+  };
+  forecasts: ProductForecast[];
+}

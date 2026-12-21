@@ -146,3 +146,21 @@ class SaleOut(BaseModel):
     status: str
     created_at: datetime
     items: List[SaleItemOut]
+
+
+class ExpenseCreate(BaseModel):
+    category: str = Field(pattern="^(rent|utilities|salary|transport|other)$")
+    description: str = Field(min_length=2, max_length=200)
+    amount: float = Field(gt=0)
+
+
+class ExpenseOut(BaseModel):
+    id: int
+    category: str
+    description: str
+    amount: float
+    recorded_by: int
+    expense_date: datetime
+
+    class Config:
+        from_attributes = True
