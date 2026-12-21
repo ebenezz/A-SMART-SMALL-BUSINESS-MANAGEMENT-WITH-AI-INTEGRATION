@@ -104,5 +104,7 @@ export const api = {
   getWeeklyForecast: () => request<ForecastResponse>("/api/forecast/weekly"),
   retrainForecast: () => request<{ status: string }>("/api/forecast/retrain", { method: "POST" }),
   getUsers: () => request<User[]>("/api/users"),
+  createUser: (payload: { username: string; full_name: string; role: string; password: string }) =>
+    request<User>("/api/users", { method: "POST", body: JSON.stringify(payload) }),
   getAuditLogs: (limit = 40) => request<AuditLog[]>(`/api/audit-logs?limit=${limit}`),
 };

@@ -63,6 +63,11 @@ export const translations = {
     teamMembers: "Staff Accounts",
     retrainModel: "Retrain AI Model",
     retraining: "Retraining...",
+    expenseDate: "Expense Date",
+    errRequired: "This field is required",
+    errPositive: "Must be greater than 0",
+    errNonNeg: "Must be 0 or greater",
+    errDiscount: "Discount cannot exceed subtotal",
   },
   am: {
     appTitle: "ብልጥ የንግድ ስርዓት",
@@ -126,5 +131,10 @@ export const translations = {
     teamMembers: "የሰራተኞች መለያዎች",
     retrainModel: "የAI ሞዴሉን አሰልጥን",
     retraining: "በማሰልጠን ላይ...",
+    expenseDate: "የወጪ ቀን",
+    errRequired: "ይህ ቦታ መሞላት አለበት",
+    errPositive: "ከ 0 በላይ መሆን አለበት",
+    errNonNeg: "0 ወይም ከዚያ በላይ መሆን አለበት",
+    errDiscount: "ቅናሽ ከንዑስ ድምር መብለጥ የለበትም",
   },
 } as const;
