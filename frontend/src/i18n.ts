@@ -57,6 +57,10 @@ export const translations = {
     watch: "Watch",
     ok: "OK",
     trendPreview: "14-Day Actual vs. Next 7-Day Predicted Demand",
+    auditTab: "Audit & Team",
+    revenueTrend: "Daily Revenue & Gross Profit Trend",
+    auditLogs: "System Audit Trail",
+    teamMembers: "Staff Accounts",
   },
   am: {
     appTitle: "ብልጥ የንግድ ስርዓት",
@@ -114,5 +118,9 @@ export const translations = {
     watch: "ይከታተሉ",
     ok: "በቂ ነው",
     trendPreview: "ያለፉት 14 ቀናት ሽያጭ እና የሚቀጥሉት 7 ቀናት ትንበያ",
+    auditTab: "ኦዲት እና ቡድን",
+    revenueTrend: "ዕለታዊ ገቢ እና ጠቅላላ ትርፍ",
+    auditLogs: "የስርዓት ኦዲት መዝገብ",
+    teamMembers: "የሰራተኞች መለያዎች",
   },
 } as const;

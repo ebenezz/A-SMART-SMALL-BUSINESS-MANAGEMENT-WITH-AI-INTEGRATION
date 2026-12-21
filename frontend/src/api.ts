@@ -1,4 +1,4 @@
-import type { Expense, ForecastResponse, PnLReport, Product, Sale, User } from "./types";
+import type { AuditLog, Expense, ForecastResponse, PnLReport, Product, Sale, User } from "./types";
 
 const TOKEN_KEY = "sbms_token";
 
@@ -102,4 +102,6 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   getWeeklyForecast: () => request<ForecastResponse>("/api/forecast/weekly"),
+  getUsers: () => request<User[]>("/api/users"),
+  getAuditLogs: (limit = 40) => request<AuditLog[]>(`/api/audit-logs?limit=${limit}`),
 };

@@ -11,15 +11,16 @@ import {
   Plus,
   Receipt,
   Search,
+  ShieldCheck,
   ShoppingCart,
   Store,
   Trash2,
 } from "lucide-react";
 import { api, downloadWithAuth, getStoredToken, setStoredToken } from "./api";
 import { translations, type Lang } from "./i18n";
-import type { Expense, ForecastResponse, PnLReport, Product, ProductForecast, Sale, User } from "./types";
+import type { AuditLog, Expense, ForecastResponse, PnLReport, Product, ProductForecast, Sale, User } from "./types";
 
-type Tab = "pos" | "inventory" | "sales" | "finance" | "forecast";
+type Tab = "pos" | "inventory" | "sales" | "finance" | "forecast" | "audit";
 
 interface CartItem {
   product: Product;
@@ -75,6 +76,10 @@ export default function App() {
   // Forecast state (Owner & Inventory Manager)
   const [forecastData, setForecastData] = useState<ForecastResponse | null>(null);
   const [selectedForecast, setSelectedForecast] = useState<ProductForecast | null>(null);
+
+  // Audit & Team state (Owner)
+  const [usersList, setUsersList] = useState<User[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
 
   useEffect(() => {
     const token = getStoredToken();
@@ -140,6 +145,14 @@ export default function App() {
     if (tab === "sales") loadSales();
     if (tab === "finance" && user.role === "owner") loadFinance(period);
     if (tab === "forecast" && (user.role === "owner" || user.role === "inventory_manager")) loadForecast();
+    if (tab === "audit" && user.role === "owner") {
+      Promise.all([api.getUsers(), api.getAuditLogs(40)])
+        .then(([u, logs]) => {
+          setUsersList(u);
+          setAuditLogs(logs);
+        })
+        .catch(console.error);
+    }
   }, [user, tab, period]);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -308,6 +321,11 @@ export default function App() {
           {isOwner && (
             <button className={`tab-btn ${tab === "finance" ? "active" : ""}`} onClick={() => setTab("finance")}>
               <BarChart3 size={16} /> {t.financeTab}
+            </button>
+          )}
+          {isOwner && (
+            <button className={`tab-btn ${tab === "audit" ? "active" : ""}`} onClick={() => setTab("audit")}>
+              <ShieldCheck size={16} /> {t.auditTab}
             </button>
           )}
           <button className={`tab-btn ${tab === "sales" ? "active" : ""}`} onClick={() => setTab("sales")}>
@@ -612,6 +630,32 @@ export default function App() {
               </div>
             </div>
 
+            {pnl.daily_trend.length > 0 && (
+              <div className="card">
+                <h4 style={{ marginTop: 0 }}>{t.revenueTrend}</h4>
+                <div style={{ display: "flex", alignItems: "flex-end", gap: "6px", height: "130px", padding: "0.5rem 0", borderBottom: "1px solid #cbd5e1" }}>
+                  {pnl.daily_trend.slice(-14).map((d, idx, arr) => {
+                    const maxRev = Math.max(1, ...arr.map((x) => x.revenue));
+                    const hRev = Math.max(8, Math.round((d.revenue / maxRev) * 100));
+                    const hProf = Math.max(4, Math.round((Math.max(0, d.gross_profit) / maxRev) * 100));
+                    return (
+                      <div key={idx} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: "2px" }} title={`${d.date}: Rev ${d.revenue} ETB | Profit ${d.gross_profit} ETB`}>
+                        <div style={{ width: "100%", display: "flex", alignItems: "flex-end", gap: "2px", height: "105px" }}>
+                          <div style={{ flex: 1, height: `${hRev}px`, background: "#2563eb", borderRadius: "3px 3px 0 0" }} />
+                          <div style={{ flex: 1, height: `${hProf}px`, background: "#16a34a", borderRadius: "3px 3px 0 0" }} />
+                        </div>
+                        <span style={{ fontSize: "0.62rem", color: "#64748b" }}>{idx % 2 === 0 ? d.date.slice(5) : ""}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div style={{ display: "flex", gap: "1rem", fontSize: "0.78rem", marginTop: "0.4rem", color: "#475569" }}>
+                  <span style={{ color: "#2563eb" }}>■ Revenue</span>
+                  <span style={{ color: "#16a34a" }}>■ Gross Profit</span>
+                </div>
+              </div>
+            )}
+
             <div className="pos-grid">
               <div className="card">
                 <h4 style={{ marginTop: 0 }}>{t.logExpense}</h4>
@@ -644,6 +688,45 @@ export default function App() {
                   </tbody>
                 </table>
               </div>
+            </div>
+          </div>
+        )}
+
+        {tab === "audit" && isOwner && (
+          <div style={{ display: "grid", gap: "1rem" }}>
+            <div className="card" style={{ overflowX: "auto" }}>
+              <h3 style={{ marginTop: 0 }}>{t.teamMembers}</h3>
+              <table className="table">
+                <thead><tr><th>ID</th><th>Username</th><th>Full Name</th><th>Role</th><th>Status</th></tr></thead>
+                <tbody>
+                  {usersList.map((u) => (
+                    <tr key={u.id}>
+                      <td>{u.id}</td>
+                      <td>{u.username}</td>
+                      <td>{u.full_name}</td>
+                      <td><span className="role-badge" style={{ color: "#fff" }}>{u.role.replace("_", " ")}</span></td>
+                      <td><span className="badge-ok">{u.is_active ? "Active" : "Inactive"}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="card" style={{ overflowX: "auto" }}>
+              <h3 style={{ marginTop: 0 }}>{t.auditLogs}</h3>
+              <table className="table">
+                <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Entity</th><th>Details</th></tr></thead>
+                <tbody>
+                  {auditLogs.map((lg) => (
+                    <tr key={lg.id}>
+                      <td>{new Date(lg.created_at).toLocaleString()}</td>
+                      <td>{lg.username}</td>
+                      <td><strong>{lg.action}</strong></td>
+                      <td>{lg.entity_type} #{lg.entity_id ?? "-"}</td>
+                      <td>{lg.details}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         )}

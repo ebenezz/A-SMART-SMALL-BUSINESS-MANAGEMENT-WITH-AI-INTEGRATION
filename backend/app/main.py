@@ -13,6 +13,7 @@ from .finance import compute_pnl, export_pnl_csv, export_pnl_pdf
 from .forecasting import generate_weekly_forecasts
 from .models import AuditLog, Expense, Product, Sale, SaleItem, StockPurchase, Supplier, User
 from .schemas import (
+    AuditLogOut,
     ExpenseCreate,
     ExpenseOut,
     LoginRequest,
@@ -472,3 +473,26 @@ def get_weekly_forecast(
     _: User = Depends(require_roles("owner", "inventory_manager")),
 ):
     return generate_weekly_forecasts(db)
+
+
+@app.get("/api/audit-logs", response_model=List[AuditLogOut])
+def list_audit_logs(
+    limit: int = Query(default=40, le=200),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles("owner")),
+):
+    logs = db.query(AuditLog).order_by(AuditLog.created_at.desc()).limit(limit).all()
+    users_by_id = {u.id: u.username for u in db.query(User).all()}
+    return [
+        AuditLogOut(
+            id=lg.id,
+            user_id=lg.user_id,
+            username=users_by_id.get(lg.user_id, "unknown"),
+            action=lg.action,
+            entity_type=lg.entity_type,
+            entity_id=lg.entity_id,
+            details=lg.details,
+            created_at=lg.created_at,
+        )
+        for lg in logs
+    ]

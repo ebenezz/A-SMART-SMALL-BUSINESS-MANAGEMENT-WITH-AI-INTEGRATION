@@ -164,3 +164,14 @@ class ExpenseOut(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class AuditLogOut(BaseModel):
+    id: int
+    user_id: int
+    username: str
+    action: str
+    entity_type: str
+    entity_id: Optional[int]
+    details: Optional[str]
+    created_at: datetime
