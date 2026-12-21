@@ -61,6 +61,8 @@ export const translations = {
     revenueTrend: "Daily Revenue & Gross Profit Trend",
     auditLogs: "System Audit Trail",
     teamMembers: "Staff Accounts",
+    retrainModel: "Retrain AI Model",
+    retraining: "Retraining...",
   },
   am: {
     appTitle: "ብልጥ የንግድ ስርዓት",
@@ -122,5 +124,7 @@ export const translations = {
     revenueTrend: "ዕለታዊ ገቢ እና ጠቅላላ ትርፍ",
     auditLogs: "የስርዓት ኦዲት መዝገብ",
     teamMembers: "የሰራተኞች መለያዎች",
+    retrainModel: "የAI ሞዴሉን አሰልጥን",
+    retraining: "በማሰልጠን ላይ...",
   },
 } as const;

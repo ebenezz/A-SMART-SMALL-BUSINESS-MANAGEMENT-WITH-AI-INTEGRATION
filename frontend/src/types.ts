@@ -92,6 +92,15 @@ export interface ProductForecast {
 
 export interface ForecastResponse {
   generated_at: string;
+  model_info?: {
+    algorithm: string;
+    train_samples: number;
+    test_samples: number;
+    test_mae: number;
+    test_mape: number;
+    baseline_ma_mae: number;
+    trained_at: string;
+  };
   summary: {
     total_products: number;
     reorder_now_count: number;

@@ -1,62 +1,109 @@
 import math
+import os
+import sys
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Tuple
+
+import joblib
+import numpy as np
 from sqlalchemy.orm import Session, joinedload
-from .models import Product, Sale, SaleItem
+
+from .database import DB_PATH
+from .models import Product, Sale
+
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if ROOT_DIR not in sys.path:
+    sys.path.insert(0, ROOT_DIR)
+
+from ml.features import build_feature_vector
+from ml.train import MODEL_PATH, train_and_save
 
 
-def _exponential_smoothing_seasonal(
-    series: List[Tuple[date, float]], horizon: int = 7
-) -> Tuple[List[float], str]:
-    """
-    Predict next `horizon` days using Exponential Smoothing (alpha=0.35)
-    combined with day-of-week seasonality indices.
-    Falls back to simple moving average when < 14 days of history exist.
-    """
-    values = [v for _, v in series]
-    non_zero_days = sum(1 for v in values if v > 0)
+def load_or_train_model():
+    """Load the trained .joblib RandomForest bundle, or train it if missing."""
+    if not os.path.exists(MODEL_PATH):
+        train_and_save(db_path=DB_PATH)
+    return joblib.load(MODEL_PATH)
 
-    if len(series) < 14 or non_zero_days < 3:
-        recent = values[-7:] if values else [0.0]
-        avg = sum(recent) / max(1, len(recent))
-        return [round(avg, 2) for _ in range(horizon)], "cold_start_ma"
 
-    # Compute day-of-week multiplicative seasonality indices
-    overall_mean = sum(values) / len(values)
-    weekday_buckets: Dict[int, List[float]] = defaultdict(list)
-    for d, v in series:
-        weekday_buckets[d.weekday()].append(v)
+def retrain_demand_model() -> Dict:
+    """Retrain the RandomForestRegressor on current database history and return metrics."""
+    return train_and_save(db_path=DB_PATH)
 
-    seasonal_idx: Dict[int, float] = {}
-    for wd in range(7):
-        if overall_mean > 0 and weekday_buckets[wd]:
-            raw_idx = (sum(weekday_buckets[wd]) / len(weekday_buckets[wd])) / overall_mean
-            seasonal_idx[wd] = max(0.5, min(1.8, raw_idx))
-        else:
-            seasonal_idx[wd] = 1.0
 
-    # Deseasonalized exponential smoothing
-    alpha = 0.35
-    level = values[0] / seasonal_idx[series[0][0].weekday()]
-    for d, v in series[1:]:
-        deseasoned = v / seasonal_idx[d.weekday()]
-        level = alpha * deseasoned + (1.0 - alpha) * level
+def _backtest_product(
+    rf_model,
+    prod: Product,
+    all_dates: List[date],
+    history_values: List[float],
+    non_zero_days: int,
+) -> Tuple[float, float]:
+    """Evaluate MAE and MAPE over the last 7 historical days for a single product."""
+    if non_zero_days < 3 or len(history_values) < 21:
+        return 0.0, 0.0
 
-    last_date = series[-1][0]
-    preds: List[float] = []
-    for step in range(1, horizon + 1):
-        target_wd = (last_date + timedelta(days=step)).weekday()
-        preds.append(round(max(0.0, level * seasonal_idx[target_wd]), 2))
+    bt_errors = []
+    bt_actuals = []
+    for offset in range(7, 0, -1):
+        idx = len(all_dates) - offset
+        feats = build_feature_vector(prod.id, prod.selling_price, all_dates[idx], history_values[:idx])
+        pred = max(0.0, float(rf_model.predict(np.array([feats], dtype=float))[0]))
+        actual = history_values[idx]
+        bt_errors.append(abs(actual - pred))
+        bt_actuals.append(actual)
 
-    return preds, "seasonal_es"
+    mae = round(sum(bt_errors) / 7.0, 2)
+    total_act = sum(bt_actuals)
+    mape = round((sum(bt_errors) / total_act) * 100.0, 1) if total_act > 0 else 0.0
+    return mae, mape
+
+
+def _forecast_product_7_days(
+    rf_model,
+    prod: Product,
+    today: date,
+    history_values: List[float],
+    non_zero_days: int,
+) -> Tuple[List[Dict], str]:
+    """Predict next 7 days using RandomForestRegressor or cold-start moving average."""
+    if non_zero_days < 3:
+        avg = sum(history_values[-7:]) / 7.0
+        preds = [
+            {"date": (today + timedelta(days=i)).isoformat(), "predicted": round(avg, 2)}
+            for i in range(1, 8)
+        ]
+        return preds, "cold_start_ma"
+
+    preds = []
+    rolling_hist = list(history_values)
+    for i in range(1, 8):
+        target_d = today + timedelta(days=i)
+        feats = build_feature_vector(prod.id, prod.selling_price, target_d, rolling_hist)
+        pred = max(0.0, float(rf_model.predict(np.array([feats], dtype=float))[0]))
+        preds.append({"date": target_d.isoformat(), "predicted": round(pred, 2)})
+        rolling_hist.append(pred)
+    return preds, "random_forest_ml"
+
+
+def _classify_urgency(current_stock: int, predicted_weekly: int, suggested_reorder: int) -> str:
+    if current_stock < predicted_weekly:
+        return "reorder_now"
+    if suggested_reorder > 0:
+        return "watch"
+    return "ok"
 
 
 def generate_weekly_forecasts(db: Session, history_days: int = 60) -> Dict:
     """
-    Compute next-7-day demand forecasts, reorder quantities, and backtest MAE/MAPE
-    for all active products.
+    Predict next 7 days' demand per product using the trained RandomForestRegressor
+    artifact (`ml/artifacts/demand_model.joblib`), with a Moving Average fallback
+    for brand-new cold-start products (< 3 non-zero sale days).
     """
+    bundle = load_or_train_model()
+    rf_model = bundle["model"]
+    model_metrics = bundle["metrics"]
+
     today = datetime.now(timezone.utc).date()
     start_date = today - timedelta(days=history_days - 1)
     start_dt = datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc)
@@ -76,47 +123,29 @@ def generate_weekly_forecasts(db: Session, history_days: int = 60) -> Dict:
             daily_qty[it.product_id][s_date] += it.quantity
 
     all_dates = [start_date + timedelta(days=i) for i in range(history_days)]
-    items_out = []
-    mae_list = []
-    mape_list = []
+    items_out: List[Dict[str, Any]] = []
+    mae_list: List[float] = []
+    mape_list: List[float] = []
 
     for prod in products:
         prod_map = daily_qty[prod.id]
-        series = [(d, prod_map.get(d, 0.0)) for d in all_dates]
+        history_values = [float(prod_map.get(d, 0.0)) for d in all_dates]
+        non_zero_days = sum(1 for v in history_values if v > 0)
 
-        # Backtest on last 7 days if we have >= 21 days
-        if len(series) >= 21:
-            train_series = series[:-7]
-            test_actual = [v for _, v in series[-7:]]
-            bt_preds, _ = _exponential_smoothing_seasonal(train_series, horizon=7)
-            abs_errors = [abs(a - p) for a, p in zip(test_actual, bt_preds)]
-            mae = round(sum(abs_errors) / 7.0, 2)
-            total_actual = sum(test_actual)
-            mape = round((sum(abs_errors) / total_actual) * 100.0, 1) if total_actual > 0 else 0.0
-        else:
-            mae = 0.0
-            mape = 0.0
-
+        mae, mape = _backtest_product(rf_model, prod, all_dates, history_values, non_zero_days)
         mae_list.append(mae)
         if mape > 0:
             mape_list.append(mape)
 
-        next_7_preds, method = _exponential_smoothing_seasonal(series, horizon=7)
-        predicted_weekly = int(math.ceil(sum(next_7_preds)))
-        safety_stock = max(prod.min_stock_threshold, int(math.ceil(predicted_weekly * 0.25)))
+        forecast_7, method = _forecast_product_7_days(rf_model, prod, today, history_values, non_zero_days)
+        predicted_weekly = math.ceil(sum(d["predicted"] for d in forecast_7))
+        safety_stock = max(prod.min_stock_threshold, math.ceil(predicted_weekly * 0.25))
         suggested_reorder = max(0, predicted_weekly + safety_stock - prod.stock_qty)
+        urgency = _classify_urgency(prod.stock_qty, predicted_weekly, suggested_reorder)
 
-        if prod.stock_qty < predicted_weekly:
-            urgency = "reorder_now"
-        elif suggested_reorder > 0:
-            urgency = "watch"
-        else:
-            urgency = "ok"
-
-        recent_14 = [{"date": d.isoformat(), "actual": int(v)} for d, v in series[-14:]]
-        forecast_7 = [
-            {"date": (today + timedelta(days=i + 1)).isoformat(), "predicted": next_7_preds[i]}
-            for i in range(7)
+        recent_14 = [
+            {"date": d.isoformat(), "actual": int(v)}
+            for d, v in zip(all_dates[-14:], history_values[-14:])
         ]
 
         items_out.append(
@@ -140,12 +169,16 @@ def generate_weekly_forecasts(db: Session, history_days: int = 60) -> Dict:
             }
         )
 
-    # Sort urgent reorders first
     urgency_rank = {"reorder_now": 0, "watch": 1, "ok": 2}
-    items_out.sort(key=lambda x: (urgency_rank[x["urgency"]], -x["suggested_reorder_qty"]))
+
+    def _sort_key(item: Dict[str, Any]) -> Tuple[int, int]:
+        return (urgency_rank[str(item["urgency"])], -int(item["suggested_reorder_qty"]))
+
+    items_out.sort(key=_sort_key)
 
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
+        "model_info": model_metrics,
         "summary": {
             "total_products": len(items_out),
             "reorder_now_count": sum(1 for x in items_out if x["urgency"] == "reorder_now"),

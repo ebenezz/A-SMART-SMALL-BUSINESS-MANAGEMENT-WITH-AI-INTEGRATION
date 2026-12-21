@@ -22,6 +22,88 @@ import type { AuditLog, Expense, ForecastResponse, PnLReport, Product, ProductFo
 
 type Tab = "pos" | "inventory" | "sales" | "finance" | "forecast" | "audit";
 
+function getUrgencyLabel(
+  urgency: ProductForecast["urgency"],
+  t: (typeof translations)[Lang]
+): string {
+  if (urgency === "reorder_now") return t.reorderNow;
+  if (urgency === "watch") return t.watch;
+  return t.ok;
+}
+
+function DemandPreviewChart({
+  forecast,
+  lang,
+  title,
+}: {
+  forecast: ProductForecast;
+  lang: Lang;
+  title: string;
+}) {
+  const bars = [
+    ...forecast.recent_14_days.map((d) => ({ label: d.date.slice(5), val: d.actual, pred: false })),
+    ...forecast.next_7_days.map((d) => ({ label: d.date.slice(5), val: d.predicted, pred: true })),
+  ];
+  const maxVal = Math.max(1, ...bars.map((a) => a.val));
+  return (
+    <div className="card">
+      <div style={{ fontWeight: 600, marginBottom: "0.6rem" }}>
+        {title}: {lang === "am" ? forecast.name_am : forecast.name_en}
+      </div>
+      <div style={{ display: "flex", alignItems: "flex-end", gap: "6px", height: "120px", padding: "0.5rem 0", borderBottom: "1px solid #cbd5e1" }}>
+        {bars.map((bar, idx) => {
+          const h = Math.max(6, Math.round((bar.val / maxVal) * 95));
+          return (
+            <div key={`${bar.pred ? "p" : "h"}-${bar.label}`} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: "3px" }} title={`${bar.label}: ${bar.val}`}>
+              <div style={{ width: "100%", height: `${h}px`, background: bar.pred ? "#2563eb" : "#94a3b8", borderRadius: "3px 3px 0 0" }} />
+              <span style={{ fontSize: "0.62rem", color: "#64748b" }}>{idx % 3 === 0 ? bar.label : ""}</span>
+            </div>
+          );
+        })}
+      </div>
+      <div style={{ display: "flex", gap: "1rem", fontSize: "0.78rem", marginTop: "0.4rem", color: "#475569" }}>
+        <span>■ Gray: Historical Daily Sales</span>
+        <span style={{ color: "#2563eb" }}>■ Blue: AI Predicted Next 7 Days</span>
+      </div>
+    </div>
+  );
+}
+
+function RevenueTrendChart({
+  trend,
+  title,
+}: {
+  trend: PnLReport["daily_trend"];
+  title: string;
+}) {
+  const recent = trend.slice(-14);
+  const maxRev = Math.max(1, ...recent.map((x) => x.revenue));
+  return (
+    <div className="card">
+      <h4 style={{ marginTop: 0 }}>{title}</h4>
+      <div style={{ display: "flex", alignItems: "flex-end", gap: "6px", height: "130px", padding: "0.5rem 0", borderBottom: "1px solid #cbd5e1" }}>
+        {recent.map((d, idx) => {
+          const hRev = Math.max(8, Math.round((d.revenue / maxRev) * 100));
+          const hProf = Math.max(4, Math.round((Math.max(0, d.gross_profit) / maxRev) * 100));
+          return (
+            <div key={d.date} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: "2px" }} title={`${d.date}: Rev ${d.revenue} ETB | Profit ${d.gross_profit} ETB`}>
+              <div style={{ width: "100%", display: "flex", alignItems: "flex-end", gap: "2px", height: "105px" }}>
+                <div style={{ flex: 1, height: `${hRev}px`, background: "#2563eb", borderRadius: "3px 3px 0 0" }} />
+                <div style={{ flex: 1, height: `${hProf}px`, background: "#16a34a", borderRadius: "3px 3px 0 0" }} />
+              </div>
+              <span style={{ fontSize: "0.62rem", color: "#64748b" }}>{idx % 2 === 0 ? d.date.slice(5) : ""}</span>
+            </div>
+          );
+        })}
+      </div>
+      <div style={{ display: "flex", gap: "1rem", fontSize: "0.78rem", marginTop: "0.4rem", color: "#475569" }}>
+        <span style={{ color: "#2563eb" }}>■ Revenue</span>
+        <span style={{ color: "#16a34a" }}>■ Gross Profit</span>
+      </div>
+    </div>
+  );
+}
+
 interface CartItem {
   product: Product;
   quantity: number;
@@ -76,6 +158,7 @@ export default function App() {
   // Forecast state (Owner & Inventory Manager)
   const [forecastData, setForecastData] = useState<ForecastResponse | null>(null);
   const [selectedForecast, setSelectedForecast] = useState<ProductForecast | null>(null);
+  const [retraining, setRetraining] = useState(false);
 
   // Audit & Team state (Owner)
   const [usersList, setUsersList] = useState<User[]>([]);
@@ -248,6 +331,16 @@ export default function App() {
     await api.createExpense(expForm);
     setExpForm({ category: "utilities", description: "", amount: 0 });
     await loadFinance(period);
+  };
+
+  const handleRetrain = async () => {
+    setRetraining(true);
+    try {
+      await api.retrainForecast();
+      await loadForecast();
+    } finally {
+      setRetraining(false);
+    }
   };
 
   if (authLoading) return <div className="container">Loading...</div>;
@@ -509,9 +602,19 @@ export default function App() {
           <div style={{ display: "grid", gap: "1rem" }}>
             <div className="card">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
-                <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: "0.45rem" }}>
-                  <BrainCircuit size={20} color="#2563eb" /> {t.forecastTitle}
-                </h3>
+                <div>
+                  <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: "0.45rem" }}>
+                    <BrainCircuit size={20} color="#2563eb" /> {t.forecastTitle}
+                  </h3>
+                  {forecastData.model_info && (
+                    <div style={{ fontSize: "0.78rem", color: "#475569", marginTop: "0.25rem" }}>
+                      Model: <strong>{forecastData.model_info.algorithm}</strong> | Train: {forecastData.model_info.train_samples} rows | Holdout MAE: <strong>{forecastData.model_info.test_mae}</strong> (Baseline MA: {forecastData.model_info.baseline_ma_mae})
+                    </div>
+                  )}
+                </div>
+                <button className="btn btn-primary" onClick={handleRetrain} disabled={retraining}>
+                  <BrainCircuit size={15} /> {retraining ? t.retraining : t.retrainModel}
+                </button>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "0.75rem", marginTop: "1rem" }}>
                 <div className="card" style={{ background: "#fef2f2" }}>
@@ -534,30 +637,7 @@ export default function App() {
             </div>
 
             {selectedForecast && (
-              <div className="card">
-                <div style={{ fontWeight: 600, marginBottom: "0.6rem" }}>
-                  {t.trendPreview}: {lang === "am" ? selectedForecast.name_am : selectedForecast.name_en}
-                </div>
-                <div style={{ display: "flex", alignItems: "flex-end", gap: "6px", height: "120px", padding: "0.5rem 0", borderBottom: "1px solid #cbd5e1" }}>
-                  {[
-                    ...selectedForecast.recent_14_days.map((d) => ({ label: d.date.slice(5), val: d.actual, pred: false })),
-                    ...selectedForecast.next_7_days.map((d) => ({ label: d.date.slice(5), val: d.predicted, pred: true })),
-                  ].map((bar, idx, arr) => {
-                    const maxVal = Math.max(1, ...arr.map((a) => a.val));
-                    const h = Math.max(6, Math.round((bar.val / maxVal) * 95));
-                    return (
-                      <div key={idx} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: "3px" }} title={`${bar.label}: ${bar.val}`}>
-                        <div style={{ width: "100%", height: `${h}px`, background: bar.pred ? "#2563eb" : "#94a3b8", borderRadius: "3px 3px 0 0" }} />
-                        <span style={{ fontSize: "0.62rem", color: "#64748b" }}>{idx % 3 === 0 ? bar.label : ""}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-                <div style={{ display: "flex", gap: "1rem", fontSize: "0.78rem", marginTop: "0.4rem", color: "#475569" }}>
-                  <span>■ Gray: Historical Daily Sales</span>
-                  <span style={{ color: "#2563eb" }}>■ Blue: AI Predicted Next 7 Days</span>
-                </div>
-              </div>
+              <DemandPreviewChart forecast={selectedForecast} lang={lang} title={t.trendPreview} />
             )}
 
             <div className="card" style={{ overflowX: "auto" }}>
@@ -587,7 +667,7 @@ export default function App() {
                       <td>{f.mae}</td>
                       <td>
                         <span className={f.urgency === "ok" ? "badge-ok" : "badge-low"}>
-                          {f.urgency === "reorder_now" ? t.reorderNow : f.urgency === "watch" ? t.watch : t.ok}
+                          {getUrgencyLabel(f.urgency, t)}
                         </span>
                       </td>
                     </tr>
@@ -631,29 +711,7 @@ export default function App() {
             </div>
 
             {pnl.daily_trend.length > 0 && (
-              <div className="card">
-                <h4 style={{ marginTop: 0 }}>{t.revenueTrend}</h4>
-                <div style={{ display: "flex", alignItems: "flex-end", gap: "6px", height: "130px", padding: "0.5rem 0", borderBottom: "1px solid #cbd5e1" }}>
-                  {pnl.daily_trend.slice(-14).map((d, idx, arr) => {
-                    const maxRev = Math.max(1, ...arr.map((x) => x.revenue));
-                    const hRev = Math.max(8, Math.round((d.revenue / maxRev) * 100));
-                    const hProf = Math.max(4, Math.round((Math.max(0, d.gross_profit) / maxRev) * 100));
-                    return (
-                      <div key={idx} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: "2px" }} title={`${d.date}: Rev ${d.revenue} ETB | Profit ${d.gross_profit} ETB`}>
-                        <div style={{ width: "100%", display: "flex", alignItems: "flex-end", gap: "2px", height: "105px" }}>
-                          <div style={{ flex: 1, height: `${hRev}px`, background: "#2563eb", borderRadius: "3px 3px 0 0" }} />
-                          <div style={{ flex: 1, height: `${hProf}px`, background: "#16a34a", borderRadius: "3px 3px 0 0" }} />
-                        </div>
-                        <span style={{ fontSize: "0.62rem", color: "#64748b" }}>{idx % 2 === 0 ? d.date.slice(5) : ""}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-                <div style={{ display: "flex", gap: "1rem", fontSize: "0.78rem", marginTop: "0.4rem", color: "#475569" }}>
-                  <span style={{ color: "#2563eb" }}>■ Revenue</span>
-                  <span style={{ color: "#16a34a" }}>■ Gross Profit</span>
-                </div>
-              </div>
+              <RevenueTrendChart trend={pnl.daily_trend} title={t.revenueTrend} />
             )}
 
             <div className="pos-grid">
@@ -791,7 +849,7 @@ export default function App() {
               Total Paid: {receiptModal.total_amount.toFixed(2)} ETB
             </div>
             <div style={{ marginTop: "1rem", display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
-              <button className="btn btn-secondary" onClick={() => window.print()}>Print</button>
+              <button className="btn btn-secondary" onClick={() => globalThis.print()}>Print</button>
               <button className="btn btn-primary" onClick={() => setReceiptModal(null)}>Done</button>
             </div>
           </div>

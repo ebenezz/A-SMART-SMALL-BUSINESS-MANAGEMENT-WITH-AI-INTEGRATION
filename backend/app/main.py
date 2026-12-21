@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 from .auth import create_access_token, get_current_user, hash_password, require_roles, verify_password
 from .database import get_db
 from .finance import compute_pnl, export_pnl_csv, export_pnl_pdf
-from .forecasting import generate_weekly_forecasts
+from .forecasting import generate_weekly_forecasts, retrain_demand_model
 from .models import AuditLog, Expense, Product, Sale, SaleItem, StockPurchase, Supplier, User
 from .schemas import (
     AuditLogOut,
@@ -32,6 +32,8 @@ from .schemas import (
     UserOut,
 )
 from .seed import init_and_seed
+
+PERIOD_PATTERN = "^(daily|weekly|monthly)$"
 
 
 @asynccontextmanager
@@ -349,6 +351,8 @@ def create_sale(
         .filter(Sale.id == sale.id)
         .first()
     )
+    if not sale:
+        raise HTTPException(status_code=500, detail="Failed to load created sale")
     return serialize_sale(sale)
 
 
@@ -428,7 +432,7 @@ def create_expense(
 
 @app.get("/api/finance/pnl")
 def get_pnl(
-    period: str = Query(default="monthly", pattern="^(daily|weekly|monthly)$"),
+    period: str = Query(default="monthly", pattern=PERIOD_PATTERN),
     db: Session = Depends(get_db),
     _: User = Depends(require_roles("owner")),
 ):
@@ -437,7 +441,7 @@ def get_pnl(
 
 @app.get("/api/finance/export/csv")
 def download_pnl_csv(
-    period: str = Query(default="monthly", pattern="^(daily|weekly|monthly)$"),
+    period: str = Query(default="monthly", pattern=PERIOD_PATTERN),
     db: Session = Depends(get_db),
     _: User = Depends(require_roles("owner")),
 ):
@@ -452,7 +456,7 @@ def download_pnl_csv(
 
 @app.get("/api/finance/export/pdf")
 def download_pnl_pdf(
-    period: str = Query(default="monthly", pattern="^(daily|weekly|monthly)$"),
+    period: str = Query(default="monthly", pattern=PERIOD_PATTERN),
     db: Session = Depends(get_db),
     _: User = Depends(require_roles("owner")),
 ):
@@ -473,6 +477,14 @@ def get_weekly_forecast(
     _: User = Depends(require_roles("owner", "inventory_manager")),
 ):
     return generate_weekly_forecasts(db)
+
+
+@app.post("/api/forecast/retrain")
+def retrain_forecast_model(
+    _: User = Depends(require_roles("owner", "inventory_manager")),
+):
+    metrics = retrain_demand_model()
+    return {"status": "retrained", "model_info": metrics}
 
 
 @app.get("/api/audit-logs", response_model=List[AuditLogOut])

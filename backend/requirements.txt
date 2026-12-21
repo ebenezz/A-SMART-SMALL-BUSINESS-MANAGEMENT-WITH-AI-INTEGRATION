@@ -6,3 +6,6 @@ pydantic
 httpx
 pytest
 fpdf2
+scikit-learn
+numpy
+joblib

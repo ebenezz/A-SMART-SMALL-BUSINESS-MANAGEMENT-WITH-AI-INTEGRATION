@@ -68,9 +68,16 @@ def test_ai_weekly_forecast_and_rbac(client: TestClient):
         res = client.get("/api/forecast/weekly", headers={"Authorization": f"Bearer {tok}"})
         assert res.status_code == 200, res.text
         data = res.json()
+        assert data["model_info"]["algorithm"] == "RandomForestRegressor (scikit-learn)"
         assert data["summary"]["total_products"] >= 16
         first = data["forecasts"][0]
         assert len(first["next_7_days"]) == 7
         assert "predicted_weekly_demand" in first
         assert "suggested_reorder_qty" in first
         assert first["urgency"] in ("reorder_now", "watch", "ok")
+
+    # Retrain endpoint works for owner/manager and is blocked for cashier
+    assert client.post("/api/forecast/retrain", headers={"Authorization": f"Bearer {cashier_tok}"}).status_code == 403
+    retrain_res = client.post("/api/forecast/retrain", headers={"Authorization": f"Bearer {owner_tok}"})
+    assert retrain_res.status_code == 200
+    assert retrain_res.json()["status"] == "retrained"
