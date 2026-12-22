@@ -4,6 +4,7 @@ import {
   BrainCircuit,
   History,
   Languages,
+  LayoutDashboard,
   LogOut,
   Package,
   ShieldCheck,
@@ -17,11 +18,18 @@ import { FinancePage } from "./pages/FinancePage";
 import { ForecastPage } from "./pages/ForecastPage";
 import { InventoryPage } from "./pages/InventoryPage";
 import { LoginPage } from "./pages/LoginPage";
+import { OverviewPage } from "./pages/OverviewPage";
 import { PosPage } from "./pages/PosPage";
 import { SalesHistoryPage } from "./pages/SalesHistoryPage";
 import type { Product, User } from "./types";
 
-type Tab = "pos" | "inventory" | "sales" | "finance" | "forecast" | "audit";
+type Tab = "overview" | "pos" | "inventory" | "sales" | "finance" | "forecast" | "audit";
+
+function defaultTabForRole(role: User["role"]): Tab {
+  if (role === "owner") return "overview";
+  if (role === "inventory_manager") return "inventory";
+  return "pos";
+}
 
 export default function App() {
   const [lang, setLang] = useState<Lang>("en");
@@ -45,7 +53,7 @@ export default function App() {
       .me()
       .then((u) => {
         setUser(u);
-        if (u.role === "inventory_manager") setTab("inventory");
+        setTab(defaultTabForRole(u.role));
       })
       .catch(() => setStoredToken(null))
       .finally(() => setAuthLoading(false));
@@ -67,7 +75,7 @@ export default function App() {
         setLang={setLang}
         onSuccess={(u) => {
           setUser(u);
-          setTab(u.role === "inventory_manager" ? "inventory" : "pos");
+          setTab(defaultTabForRole(u.role));
         }}
       />
     );
@@ -89,6 +97,11 @@ export default function App() {
           </div>
 
           <nav className="nav-list">
+            {isOwner && (
+              <button className={`nav-item ${tab === "overview" ? "active" : ""}`} onClick={() => setTab("overview")}>
+                <LayoutDashboard size={17} /> {t.overviewTab}
+              </button>
+            )}
             <button className={`nav-item ${tab === "pos" ? "active" : ""}`} onClick={() => setTab("pos")}>
               <ShoppingCart size={17} /> {t.posTab}
             </button>
@@ -135,6 +148,7 @@ export default function App() {
       </aside>
 
       <main className="main-area">
+        {tab === "overview" && isOwner && <OverviewPage lang={lang} />}
         {tab === "pos" && (
           <PosPage
             lang={lang}
@@ -155,7 +169,7 @@ export default function App() {
             onRefresh={loadProducts}
           />
         )}
-        {tab === "forecast" && canManageInventory && <ForecastPage lang={lang} />}
+        {tab === "forecast" && canManageInventory && <ForecastPage lang={lang} onRestocked={loadProducts} />}
         {tab === "finance" && isOwner && <FinancePage lang={lang} />}
         {tab === "audit" && isOwner && <AuditPage lang={lang} />}
         {tab === "sales" && (

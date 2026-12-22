@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { BrainCircuit } from "lucide-react";
+import { BrainCircuit, PackagePlus } from "lucide-react";
 import { api } from "../api";
+import { StockInModal } from "../components/modals/StockInModal";
 import { translations, type Lang } from "../i18n";
 import type { ForecastResponse, ProductForecast } from "../types";
 
@@ -55,11 +56,12 @@ function DemandPreviewChart({
   );
 }
 
-export function ForecastPage({ lang }: { lang: Lang }) {
+export function ForecastPage({ lang, onRestocked }: { lang: Lang; onRestocked?: () => Promise<void> }) {
   const t = translations[lang];
   const [forecastData, setForecastData] = useState<ForecastResponse | null>(null);
   const [selectedForecast, setSelectedForecast] = useState<ProductForecast | null>(null);
   const [retraining, setRetraining] = useState(false);
+  const [restockTarget, setRestockTarget] = useState<ProductForecast | null>(null);
 
   const load = async () => {
     const data = await api.getWeeklyForecast();
@@ -118,7 +120,7 @@ export function ForecastPage({ lang }: { lang: Lang }) {
       <div className="card" style={{ overflow: "auto", flex: 1 }}>
         <table className="table">
           <thead>
-            <tr><th>Product</th><th>{t.currentStock}</th><th>{t.predictedDemand}</th><th>{t.safetyStock}</th><th>{t.suggestedReorder}</th><th>MAE</th><th>{t.status}</th></tr>
+            <tr><th>Product</th><th>{t.currentStock}</th><th>{t.predictedDemand}</th><th>{t.safetyStock}</th><th>{t.suggestedReorder}</th><th>MAE</th><th>{t.status}</th><th>Action</th></tr>
           </thead>
           <tbody>
             {forecastData.forecasts.map((f) => (
@@ -137,11 +139,39 @@ export function ForecastPage({ lang }: { lang: Lang }) {
                 <td><strong style={{ color: f.suggested_reorder_qty > 0 ? "var(--accent)" : "var(--ink)" }}>{f.suggested_reorder_qty} {f.unit}</strong></td>
                 <td>{f.mae}</td>
                 <td><span className={`badge ${f.urgency === "ok" ? "badge-accent" : "badge-ink"}`}>{getUrgencyLabel(f.urgency, t)}</span></td>
+                <td>
+                  {f.suggested_reorder_qty > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      style={{ padding: "0.35rem 0.65rem", fontSize: "0.78rem" }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRestockTarget(f);
+                      }}
+                    >
+                      <PackagePlus size={13} /> {t.restockSuggested} ({f.suggested_reorder_qty})
+                    </button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {restockTarget && (
+        <StockInModal
+          product={{ id: restockTarget.product_id, name_en: restockTarget.name_en, name_am: restockTarget.name_am }}
+          lang={lang}
+          defaultQty={restockTarget.suggested_reorder_qty}
+          onClose={() => setRestockTarget(null)}
+          onSaved={async () => {
+            await load();
+            if (onRestocked) await onRestocked();
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Receipt, Search, ShoppingCart, Trash2 } from "lucide-react";
+import { Clock, Receipt, Search, ShoppingCart, Trash2 } from "lucide-react";
 import { api } from "../api";
 import { CustomSelect, FormField } from "../components/CustomUI";
 import { ReceiptModal } from "../components/modals/ReceiptModal";
+import { ShiftSummaryModal } from "../components/modals/ShiftSummaryModal";
 import { translations, type Lang } from "../i18n";
 import type { Product, Sale } from "../types";
 
@@ -30,6 +31,11 @@ export function PosPage({
   const [discount, setDiscount] = useState("0");
   const [posError, setPosError] = useState("");
   const [receipt, setReceipt] = useState<Sale | null>(null);
+  const [showShift, setShowShift] = useState(false);
+  const [category, setCategory] = useState("All");
+
+  const categories = ["All", ...Array.from(new Set(products.map((p) => p.category)))];
+  const visibleProducts = category === "All" ? products : products.filter((p) => p.category === category);
 
   const addToCart = (product: Product) => {
     setPosError("");
@@ -90,7 +96,7 @@ export function PosPage({
     <>
       <div className="pos-grid">
         <div className="card pos-pane">
-          <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", marginBottom: "0.5rem" }}>
+          <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", marginBottom: "0.65rem" }}>
             <Search size={17} color="var(--ink-muted)" />
             <input
               className="input"
@@ -98,10 +104,26 @@ export function PosPage({
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
             />
+            <button type="button" className="btn btn-secondary" style={{ whiteSpace: "nowrap" }} onClick={() => setShowShift(true)}>
+              <Clock size={15} /> {t.myShift}
+            </button>
+          </div>
+          <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginBottom: "0.65rem" }}>
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                className={`subtab-btn ${category === cat ? "active" : ""}`}
+                style={{ border: "1px solid var(--ink-subtle)" }}
+                onClick={() => setCategory(cat)}
+              >
+                {cat}
+              </button>
+            ))}
           </div>
           <div className="pos-scroll">
             <div className="product-grid">
-              {products.map((p) => (
+              {visibleProducts.map((p) => (
                 <button
                   key={p.id}
                   className="product-tile"
@@ -190,6 +212,7 @@ export function PosPage({
       </div>
 
       {receipt && <ReceiptModal sale={receipt} onClose={() => setReceipt(null)} />}
+      {showShift && <ShiftSummaryModal lang={lang} onClose={() => setShowShift(false)} />}
     </>
   );
 }

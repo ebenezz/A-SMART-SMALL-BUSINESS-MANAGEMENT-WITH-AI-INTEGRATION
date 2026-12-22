@@ -47,7 +47,7 @@ export function AuditPage({ lang }: { lang: Lang }) {
         <div style={{ overflow: "auto", flex: 1 }}>
           {subTab === "team" ? (
             <table className="table">
-              <thead><tr><th>ID</th><th>Username</th><th>Full Name</th><th>Role</th><th>{t.status}</th></tr></thead>
+              <thead><tr><th>ID</th><th>Username</th><th>Full Name</th><th>Role</th><th>{t.status}</th><th>Action</th></tr></thead>
               <tbody>
                 {users.map((u) => (
                   <tr key={u.id}>
@@ -56,6 +56,20 @@ export function AuditPage({ lang }: { lang: Lang }) {
                     <td>{u.full_name}</td>
                     <td><span className="badge badge-ink">{u.role.replace("_", " ")}</span></td>
                     <td><span className="badge badge-accent">{u.is_active ? "Active" : "Inactive"}</span></td>
+                    <td>
+                      {u.role !== "owner" && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={async () => {
+                            await api.toggleUserActive(u.id);
+                            await load();
+                          }}
+                        >
+                          {u.is_active ? "Deactivate" : "Activate"}
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

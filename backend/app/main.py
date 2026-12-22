@@ -4,7 +4,7 @@ from typing import List, Optional
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from .auth import create_access_token, get_current_user, hash_password, require_roles, verify_password
@@ -152,6 +152,31 @@ def create_user(
     db.add(user)
     db.flush()
     log_audit(db, current_user.id, "CREATE_USER", "user", user.id, f"Created {user.username} ({user.role})")
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+@app.patch("/api/users/{user_id}/toggle-active", response_model=UserOut)
+def toggle_user_active(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("owner")),
+):
+    if user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="Cannot deactivate your own account")
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    user.is_active = not user.is_active
+    log_audit(
+        db,
+        current_user.id,
+        "TOGGLE_USER_ACTIVE",
+        "user",
+        user.id,
+        f"{user.username} active={user.is_active}",
+    )
     db.commit()
     db.refresh(user)
     return user
@@ -372,6 +397,33 @@ def list_sales(
     return [serialize_sale(s) for s in sales]
 
 
+@app.get("/api/sales/my-shift")
+def get_my_shift_summary(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    sales = (
+        db.query(Sale)
+        .filter(
+            Sale.cashier_id == current_user.id,
+            Sale.status == "completed",
+            Sale.created_at >= today_start,
+        )
+        .all()
+    )
+    by_method = {"cash": 0.0, "telebirr": 0.0, "bank_transfer": 0.0}
+    for s in sales:
+        by_method[s.payment_method] = round(by_method.get(s.payment_method, 0.0) + s.total_amount, 2)
+    return {
+        "cashier_name": current_user.full_name,
+        "date": today_start.date().isoformat(),
+        "transaction_count": len(sales),
+        "total_sales": round(sum(s.total_amount for s in sales), 2),
+        "by_payment_method": by_method,
+    }
+
+
 @app.post("/api/sales/{sale_id}/void", response_model=SaleOut)
 def void_sale(
     sale_id: int,
@@ -508,3 +560,55 @@ def list_audit_logs(
         )
         for lg in logs
     ]
+
+
+@app.get("/api/dashboard/overview")
+def get_owner_overview(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles("owner")),
+):
+    daily_pnl = compute_pnl(db, period="daily")
+    monthly_pnl = compute_pnl(db, period="monthly")
+    low_stock_count = (
+        db.query(Product)
+        .filter(Product.is_active.is_(True), Product.stock_qty <= Product.min_stock_threshold)
+        .count()
+    )
+    forecast_summary = generate_weekly_forecasts(db)["summary"]
+
+    top_rows = (
+        db.query(
+            Product.id,
+            Product.name_en,
+            Product.name_am,
+            func.sum(SaleItem.quantity).label("units_sold"),
+            func.sum(SaleItem.line_total).label("revenue"),
+        )
+        .join(SaleItem, SaleItem.product_id == Product.id)
+        .join(Sale, Sale.id == SaleItem.sale_id)
+        .filter(Sale.status == "completed")
+        .group_by(Product.id, Product.name_en, Product.name_am)
+        .order_by(func.sum(SaleItem.line_total).desc())
+        .limit(5)
+        .all()
+    )
+
+    return {
+        "today_revenue": daily_pnl["revenue"],
+        "today_net_profit": daily_pnl["net_profit"],
+        "today_transactions": daily_pnl["transaction_count"],
+        "monthly_revenue": monthly_pnl["revenue"],
+        "monthly_net_profit": monthly_pnl["net_profit"],
+        "low_stock_count": low_stock_count,
+        "urgent_reorder_count": forecast_summary["reorder_now_count"],
+        "top_products": [
+            {
+                "product_id": r.id,
+                "name_en": r.name_en,
+                "name_am": r.name_am,
+                "units_sold": int(r.units_sold or 0),
+                "revenue": round(float(r.revenue or 0.0), 2),
+            }
+            for r in top_rows
+        ],
+    }

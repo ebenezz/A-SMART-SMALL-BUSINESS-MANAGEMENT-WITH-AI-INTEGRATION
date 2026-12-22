@@ -1,4 +1,15 @@
-import type { AuditLog, Expense, ForecastResponse, PnLReport, Product, Sale, User } from "./types";
+import type {
+  AuditLog,
+  Expense,
+  ForecastResponse,
+  OwnerOverview,
+  PnLReport,
+  Product,
+  Sale,
+  ShiftSummary,
+  Supplier,
+  User,
+} from "./types";
 
 const TOKEN_KEY = "sbms_token";
 
@@ -74,6 +85,26 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  updateProduct: (
+    productId: number,
+    payload: {
+      name_en?: string;
+      name_am?: string;
+      category?: string;
+      unit?: string;
+      cost_price?: number;
+      selling_price?: number;
+      min_stock_threshold?: number;
+      supplier_id?: number | null;
+    }
+  ) =>
+    request<Product>(`/api/products/${productId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  getSuppliers: () => request<Supplier[]>("/api/suppliers"),
+  createSupplier: (payload: { name: string; phone?: string; email?: string; address?: string }) =>
+    request<Supplier>("/api/suppliers", { method: "POST", body: JSON.stringify(payload) }),
   stockIn: (payload: { product_id: number; quantity: number; unit_cost?: number; notes?: string }) =>
     request("/api/inventory/stock-in", {
       method: "POST",
@@ -89,6 +120,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   getSales: (limit = 30) => request<Sale[]>(`/api/sales?limit=${limit}`),
+  getMyShift: () => request<ShiftSummary>("/api/sales/my-shift"),
   voidSale: (saleId: number) =>
     request<Sale>(`/api/sales/${saleId}/void`, {
       method: "POST",
@@ -106,5 +138,8 @@ export const api = {
   getUsers: () => request<User[]>("/api/users"),
   createUser: (payload: { username: string; full_name: string; role: string; password: string }) =>
     request<User>("/api/users", { method: "POST", body: JSON.stringify(payload) }),
+  toggleUserActive: (userId: number) =>
+    request<User>(`/api/users/${userId}/toggle-active`, { method: "PATCH" }),
   getAuditLogs: (limit = 40) => request<AuditLog[]>(`/api/audit-logs?limit=${limit}`),
+  getOverview: () => request<OwnerOverview>("/api/dashboard/overview"),
 };

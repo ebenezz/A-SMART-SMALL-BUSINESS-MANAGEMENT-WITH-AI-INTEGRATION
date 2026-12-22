@@ -2,23 +2,24 @@ import React, { useState } from "react";
 import { api } from "../../api";
 import type { Lang } from "../../i18n";
 import { translations } from "../../i18n";
-import type { Product } from "../../types";
 import { FormField } from "../CustomUI";
 import { Modal } from "../Modal";
 
 export function StockInModal({
   product,
   lang,
+  defaultQty = 10,
   onClose,
   onSaved,
 }: {
-  product: Product;
+  product: { id: number; name_en: string; name_am: string };
   lang: Lang;
+  defaultQty?: number;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
   const t = translations[lang];
-  const [qty, setQty] = useState("10");
+  const [qty, setQty] = useState(String(defaultQty));
   const [notes, setNotes] = useState("");
   const [err, setErr] = useState("");
 

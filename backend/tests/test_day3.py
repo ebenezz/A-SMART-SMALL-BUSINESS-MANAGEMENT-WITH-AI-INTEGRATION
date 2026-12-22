@@ -94,3 +94,30 @@ def test_edge_cases_and_audit_logs(client: TestClient):
     logs_res = client.get("/api/audit-logs", headers={"Authorization": f"Bearer {owner_tok}"})
     assert logs_res.status_code == 200
     assert len(logs_res.json()) > 0
+
+
+def test_role_enhancements_shift_overview_suppliers_and_user_toggle(client: TestClient):
+    owner_tok = get_token(client, "owner", "owner123")
+    manager_tok = get_token(client, "manager", "manager123")
+    cashier_tok = get_token(client, "cashier", "cashier123")
+
+    # Cashier shift summary
+    shift_res = client.get("/api/sales/my-shift", headers={"Authorization": f"Bearer {cashier_tok}"})
+    assert shift_res.status_code == 200
+    assert "by_payment_method" in shift_res.json()
+
+    # Owner overview dashboard (cashier blocked)
+    assert client.get("/api/dashboard/overview", headers={"Authorization": f"Bearer {cashier_tok}"}).status_code == 403
+    ov_res = client.get("/api/dashboard/overview", headers={"Authorization": f"Bearer {owner_tok}"})
+    assert ov_res.status_code == 200
+    assert len(ov_res.json()["top_products"]) <= 5
+
+    # Suppliers list & create (manager allowed)
+    sup_res = client.get("/api/suppliers", headers={"Authorization": f"Bearer {manager_tok}"})
+    assert sup_res.status_code == 200
+    assert len(sup_res.json()) >= 3
+
+    # Owner cannot deactivate self
+    users = client.get("/api/users", headers={"Authorization": f"Bearer {owner_tok}"}).json()
+    owner_id = next(u["id"] for u in users if u["username"] == "owner")
+    assert client.patch(f"/api/users/{owner_id}/toggle-active", headers={"Authorization": f"Bearer {owner_tok}"}).status_code == 400

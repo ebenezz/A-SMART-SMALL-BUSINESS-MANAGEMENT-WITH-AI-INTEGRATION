@@ -121,3 +121,40 @@ export interface AuditLog {
   details: string | null;
   created_at: string;
 }
+
+export interface Supplier {
+  id: number;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+}
+
+export interface ShiftSummary {
+  cashier_name: string;
+  date: string;
+  transaction_count: number;
+  total_sales: number;
+  by_payment_method: {
+    cash: number;
+    telebirr: number;
+    bank_transfer: number;
+  };
+}
+
+export interface OwnerOverview {
+  today_revenue: number;
+  today_net_profit: number;
+  today_transactions: number;
+  monthly_revenue: number;
+  monthly_net_profit: number;
+  low_stock_count: number;
+  urgent_reorder_count: number;
+  top_products: {
+    product_id: number;
+    name_en: string;
+    name_am: string;
+    units_sold: number;
+    revenue: number;
+  }[];
+}
