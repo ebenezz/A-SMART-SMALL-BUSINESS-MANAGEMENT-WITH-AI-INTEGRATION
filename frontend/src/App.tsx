@@ -7,13 +7,17 @@ import {
   LayoutDashboard,
   LogOut,
   Package,
+  ReceiptText,
   ShieldCheck,
   ShoppingCart,
   Store,
+  Truck,
+  Users,
 } from "lucide-react";
 import { api, getStoredToken, setStoredToken } from "./api";
 import { translations, type Lang } from "./i18n";
-import { AuditPage } from "./pages/AuditPage";
+import { AuditLogsPage } from "./pages/AuditLogsPage";
+import { ExpensesPage } from "./pages/ExpensesPage";
 import { FinancePage } from "./pages/FinancePage";
 import { ForecastPage } from "./pages/ForecastPage";
 import { InventoryPage } from "./pages/InventoryPage";
@@ -21,9 +25,21 @@ import { LoginPage } from "./pages/LoginPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PosPage } from "./pages/PosPage";
 import { SalesHistoryPage } from "./pages/SalesHistoryPage";
+import { SuppliersPage } from "./pages/SuppliersPage";
+import { TeamPage } from "./pages/TeamPage";
 import type { Product, User } from "./types";
 
-type Tab = "overview" | "pos" | "inventory" | "sales" | "finance" | "forecast" | "audit";
+type Tab =
+  | "overview"
+  | "pos"
+  | "inventory"
+  | "suppliers"
+  | "forecast"
+  | "finance"
+  | "expenses"
+  | "team"
+  | "audit"
+  | "sales";
 
 function defaultTabForRole(role: User["role"]): Tab {
   if (role === "owner") return "overview";
@@ -87,8 +103,8 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div>
-          <div className="brand" style={{ marginBottom: "1.5rem" }}>
+        <div style={{ overflowY: "auto" }}>
+          <div className="brand" style={{ marginBottom: "1.35rem" }}>
             <div className="brand-icon"><Store size={18} /></div>
             <div>
               <div className="brand-title">{t.appTitle}</div>
@@ -105,9 +121,17 @@ export default function App() {
             <button className={`nav-item ${tab === "pos" ? "active" : ""}`} onClick={() => setTab("pos")}>
               <ShoppingCart size={17} /> {t.posTab}
             </button>
+            <button className={`nav-item ${tab === "sales" ? "active" : ""}`} onClick={() => setTab("sales")}>
+              <History size={17} /> {t.salesTab}
+            </button>
             {canManageInventory && (
               <button className={`nav-item ${tab === "inventory" ? "active" : ""}`} onClick={() => setTab("inventory")}>
                 <Package size={17} /> {t.inventoryTab}
+              </button>
+            )}
+            {canManageInventory && (
+              <button className={`nav-item ${tab === "suppliers" ? "active" : ""}`} onClick={() => setTab("suppliers")}>
+                <Truck size={17} /> {t.suppliersTab}
               </button>
             )}
             {canManageInventory && (
@@ -121,13 +145,20 @@ export default function App() {
               </button>
             )}
             {isOwner && (
-              <button className={`nav-item ${tab === "audit" ? "active" : ""}`} onClick={() => setTab("audit")}>
-                <ShieldCheck size={17} /> {t.auditTab}
+              <button className={`nav-item ${tab === "expenses" ? "active" : ""}`} onClick={() => setTab("expenses")}>
+                <ReceiptText size={17} /> {t.expensesTab}
               </button>
             )}
-            <button className={`nav-item ${tab === "sales" ? "active" : ""}`} onClick={() => setTab("sales")}>
-              <History size={17} /> {t.salesTab}
-            </button>
+            {isOwner && (
+              <button className={`nav-item ${tab === "team" ? "active" : ""}`} onClick={() => setTab("team")}>
+                <Users size={17} /> {t.teamTab}
+              </button>
+            )}
+            {isOwner && (
+              <button className={`nav-item ${tab === "audit" ? "active" : ""}`} onClick={() => setTab("audit")}>
+                <ShieldCheck size={17} /> {t.auditLogsTab}
+              </button>
+            )}
           </nav>
         </div>
 
@@ -158,6 +189,9 @@ export default function App() {
             onSaleComplete={loadProducts}
           />
         )}
+        {tab === "sales" && (
+          <SalesHistoryPage lang={lang} isOwner={isOwner} onVoided={loadProducts} />
+        )}
         {tab === "inventory" && canManageInventory && (
           <InventoryPage
             lang={lang}
@@ -169,12 +203,14 @@ export default function App() {
             onRefresh={loadProducts}
           />
         )}
-        {tab === "forecast" && canManageInventory && <ForecastPage lang={lang} onRestocked={loadProducts} />}
-        {tab === "finance" && isOwner && <FinancePage lang={lang} />}
-        {tab === "audit" && isOwner && <AuditPage lang={lang} />}
-        {tab === "sales" && (
-          <SalesHistoryPage lang={lang} isOwner={isOwner} onVoided={loadProducts} />
+        {tab === "suppliers" && canManageInventory && <SuppliersPage lang={lang} />}
+        {tab === "forecast" && canManageInventory && (
+          <ForecastPage lang={lang} onRestocked={loadProducts} />
         )}
+        {tab === "finance" && isOwner && <FinancePage lang={lang} />}
+        {tab === "expenses" && isOwner && <ExpensesPage lang={lang} />}
+        {tab === "team" && isOwner && <TeamPage lang={lang} />}
+        {tab === "audit" && isOwner && <AuditLogsPage lang={lang} />}
       </main>
     </div>
   );

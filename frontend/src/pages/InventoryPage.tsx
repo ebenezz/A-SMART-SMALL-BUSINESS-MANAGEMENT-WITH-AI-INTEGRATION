@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Pencil, Plus } from "lucide-react";
-import { api } from "../api";
-import { CustomCheckbox } from "../components/CustomUI";
+import { CustomCheckbox, CustomSelect } from "../components/CustomUI";
+import { Pagination } from "../components/Pagination";
 import { AddProductModal } from "../components/modals/AddProductModal";
-import { AddSupplierModal } from "../components/modals/AddSupplierModal";
 import { EditProductModal } from "../components/modals/EditProductModal";
 import { StockInModal } from "../components/modals/StockInModal";
 import { translations, type Lang } from "../i18n";
-import type { Product, Supplier } from "../types";
+import type { Product } from "../types";
+
+const PAGE_SIZE = 8;
 
 export function InventoryPage({
   lang,
@@ -27,103 +28,97 @@ export function InventoryPage({
   onRefresh: () => Promise<void>;
 }) {
   const t = translations[lang];
-  const [subTab, setSubTab] = useState<"products" | "suppliers">("products");
-  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [category, setCategory] = useState("All");
+  const [page, setPage] = useState(1);
   const [stockInProduct, setStockInProduct] = useState<Product | null>(null);
   const [editProduct, setEditProduct] = useState<Product | null>(null);
   const [showAddProduct, setShowAddProduct] = useState(false);
-  const [showAddSupplier, setShowAddSupplier] = useState(false);
 
-  const loadSuppliers = async () => {
-    setSuppliers(await api.getSuppliers());
-  };
-
-  useEffect(() => {
-    loadSuppliers().catch(console.error);
-  }, []);
+  const categories = ["All", ...Array.from(new Set(products.map((p) => p.category)))];
+  const filtered = category === "All" ? products : products.filter((p) => p.category === category);
+  const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
     <>
       <div className="card" style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
         <div className="page-header">
-          <div style={{ display: "flex", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
-            <h3 className="page-title" style={{ fontSize: "1.12rem" }}>{t.inventoryTitle}</h3>
-            <div className="subtabs">
-              <button type="button" className={`subtab-btn ${subTab === "products" ? "active" : ""}`} onClick={() => setSubTab("products")}>
-                {t.inventoryTab} ({products.length})
-              </button>
-              <button type="button" className={`subtab-btn ${subTab === "suppliers" ? "active" : ""}`} onClick={() => setSubTab("suppliers")}>
-                {t.suppliers} ({suppliers.length})
-              </button>
+          <h3 className="page-title" style={{ fontSize: "1.12rem" }}>{t.inventoryTitle}</h3>
+          <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
+            <input
+              className="input"
+              style={{ width: 210 }}
+              placeholder={t.searchPlaceholder}
+              value={search}
+              onChange={(e) => {
+                onSearchChange(e.target.value);
+                setPage(1);
+              }}
+            />
+            <div style={{ width: 155 }}>
+              <CustomSelect
+                value={category}
+                onChange={(v) => {
+                  setCategory(v);
+                  setPage(1);
+                }}
+                options={categories.map((c) => ({ value: c, label: c === "All" ? "All Categories" : c }))}
+              />
             </div>
-          </div>
-
-          {subTab === "products" ? (
-            <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
-              <input className="input" style={{ width: 220 }} placeholder={t.searchPlaceholder} value={search} onChange={(e) => onSearchChange(e.target.value)} />
-              <CustomCheckbox checked={lowStockOnly} onChange={onLowStockChange} label={t.lowStockOnly} />
-              <button className="btn btn-primary" onClick={() => setShowAddProduct(true)}>
-                <Plus size={16} /> {t.addProduct}
-              </button>
-            </div>
-          ) : (
-            <button className="btn btn-primary" onClick={() => setShowAddSupplier(true)}>
-              <Plus size={16} /> {t.addSupplier}
+            <CustomCheckbox
+              checked={lowStockOnly}
+              onChange={(v) => {
+                onLowStockChange(v);
+                setPage(1);
+              }}
+              label={t.lowStockOnly}
+            />
+            <button className="btn btn-primary" onClick={() => setShowAddProduct(true)}>
+              <Plus size={16} /> {t.addProduct}
             </button>
-          )}
+          </div>
         </div>
 
         <div style={{ overflow: "auto", flex: 1 }}>
-          {subTab === "products" ? (
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>SKU</th><th>Name (EN)</th><th>Name (አማርኛ)</th><th>Cost (ETB)</th><th>Sell (ETB)</th><th>Stock</th><th>{t.status}</th><th>Action</th>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Image</th><th>SKU</th><th>Name (EN)</th><th>Name (አማርኛ)</th><th>Category</th><th>Cost (ETB)</th><th>Sell (ETB)</th><th>Stock</th><th>{t.status}</th><th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {paged.map((p) => (
+                <tr key={p.id}>
+                  <td>
+                    <img
+                      src={p.image_url || "/products/default.svg"}
+                      alt={p.name_en}
+                      style={{ width: 38, height: 34, objectFit: "contain", borderRadius: 6, background: "var(--canvas)" }}
+                    />
+                  </td>
+                  <td>{p.sku}</td>
+                  <td>{p.name_en}</td>
+                  <td>{p.name_am}</td>
+                  <td>{p.category}</td>
+                  <td>{p.cost_price?.toFixed(2)}</td>
+                  <td>{p.selling_price.toFixed(2)}</td>
+                  <td>{p.stock_qty} {p.unit}</td>
+                  <td>
+                    <span className={`badge ${p.is_low_stock ? "badge-ink" : "badge-accent"}`}>
+                      {p.is_low_stock ? t.lowStock : t.inStock}
+                    </span>
+                  </td>
+                  <td style={{ display: "flex", gap: "0.4rem" }}>
+                    <button className="btn btn-secondary" onClick={() => setStockInProduct(p)}>{t.stockIn}</button>
+                    <button className="btn btn-secondary" onClick={() => setEditProduct(p)} title={t.editProduct}>
+                      <Pencil size={13} />
+                    </button>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {products.map((p) => (
-                  <tr key={p.id}>
-                    <td>{p.sku}</td>
-                    <td>{p.name_en}</td>
-                    <td>{p.name_am}</td>
-                    <td>{p.cost_price?.toFixed(2)}</td>
-                    <td>{p.selling_price.toFixed(2)}</td>
-                    <td>{p.stock_qty} {p.unit}</td>
-                    <td>
-                      <span className={`badge ${p.is_low_stock ? "badge-ink" : "badge-accent"}`}>
-                        {p.is_low_stock ? t.lowStock : t.inStock}
-                      </span>
-                    </td>
-                    <td style={{ display: "flex", gap: "0.4rem" }}>
-                      <button className="btn btn-secondary" onClick={() => setStockInProduct(p)}>{t.stockIn}</button>
-                      <button className="btn btn-secondary" onClick={() => setEditProduct(p)} title={t.editProduct}>
-                        <Pencil size={13} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <table className="table">
-              <thead>
-                <tr><th>ID</th><th>Name</th><th>Phone</th><th>Email</th><th>Address</th></tr>
-              </thead>
-              <tbody>
-                {suppliers.map((s) => (
-                  <tr key={s.id}>
-                    <td>{s.id}</td>
-                    <td><strong>{s.name}</strong></td>
-                    <td>{s.phone || "-"}</td>
-                    <td>{s.email || "-"}</td>
-                    <td>{s.address || "-"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+              ))}
+            </tbody>
+          </table>
         </div>
+        <Pagination page={page} totalItems={filtered.length} pageSize={PAGE_SIZE} onPageChange={setPage} />
       </div>
 
       {stockInProduct && (
@@ -134,9 +129,6 @@ export function InventoryPage({
       )}
       {showAddProduct && (
         <AddProductModal lang={lang} onClose={() => setShowAddProduct(false)} onCreated={onRefresh} />
-      )}
-      {showAddSupplier && (
-        <AddSupplierModal lang={lang} onClose={() => setShowAddSupplier(false)} onCreated={loadSuppliers} />
       )}
     </>
   );

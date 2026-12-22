@@ -56,6 +56,7 @@ class ProductCreate(BaseModel):
     selling_price: float = Field(gt=0)
     stock_qty: int = Field(ge=0, default=0)
     min_stock_threshold: int = Field(ge=0, default=10)
+    image_url: Optional[str] = None
     supplier_id: Optional[int] = None
 
 
@@ -67,6 +68,7 @@ class ProductUpdate(BaseModel):
     cost_price: Optional[float] = Field(default=None, gt=0)
     selling_price: Optional[float] = Field(default=None, gt=0)
     min_stock_threshold: Optional[int] = Field(default=None, ge=0)
+    image_url: Optional[str] = None
     supplier_id: Optional[int] = None
     is_active: Optional[bool] = None
 
@@ -82,6 +84,7 @@ class ProductOut(BaseModel):
     selling_price: float
     stock_qty: int
     min_stock_threshold: int
+    image_url: Optional[str] = None
     supplier_id: Optional[int]
     is_active: bool
     is_low_stock: bool = False

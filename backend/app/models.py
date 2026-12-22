@@ -54,6 +54,7 @@ class Product(Base):
     selling_price: Mapped[float] = mapped_column(Float, nullable=False)
     stock_qty: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     min_stock_threshold: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
+    image_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     supplier_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("suppliers.id"), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

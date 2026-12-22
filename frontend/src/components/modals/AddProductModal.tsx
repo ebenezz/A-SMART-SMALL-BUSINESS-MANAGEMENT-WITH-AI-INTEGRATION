@@ -25,6 +25,7 @@ export function AddProductModal({
     selling_price: "",
     stock_qty: "0",
     min_stock_threshold: "10",
+    image_url: "",
   });
 
   const submit = async (e: React.FormEvent) => {
@@ -51,6 +52,7 @@ export function AddProductModal({
       selling_price: Number(form.selling_price),
       stock_qty: Number(form.stock_qty),
       min_stock_threshold: Number(form.min_stock_threshold) || 10,
+      image_url: form.image_url.trim() || "/products/default.svg",
     });
     await onCreated();
     onClose();
@@ -84,6 +86,9 @@ export function AddProductModal({
             <input type="number" className="input" value={form.min_stock_threshold} onChange={(e) => setForm({ ...form, min_stock_threshold: e.target.value })} />
           </FormField>
         </div>
+        <FormField label="Image URL (optional)">
+          <input className="input" placeholder="/products/default.svg or https://..." value={form.image_url} onChange={(e) => setForm({ ...form, image_url: e.target.value })} />
+        </FormField>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", marginTop: "0.35rem" }}>
           <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
           <button type="submit" className="btn btn-primary">Create Product</button>

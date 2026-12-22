@@ -1,5 +1,6 @@
 import random
 from datetime import datetime, timedelta, timezone
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 from .auth import hash_password
 from .database import Base, SessionLocal, engine
@@ -73,6 +74,7 @@ def seed_database(db: Session) -> None:
             selling_price=sell,
             stock_qty=stock,
             min_stock_threshold=thresh,
+            image_url=f"/products/{sku.lower()}.svg",
             supplier_id=sup_id,
         )
         products.append(p)
@@ -153,10 +155,24 @@ def seed_database(db: Session) -> None:
     db.commit()
 
 
+def _ensure_product_image_column(db: Session) -> None:
+    cols = [row[1] for row in db.execute(text("PRAGMA table_info(products)")).fetchall()]
+    if "image_url" not in cols:
+        db.execute(text("ALTER TABLE products ADD COLUMN image_url VARCHAR(500)"))
+        db.commit()
+    # Backfill seeded products that lack an image_url
+    products = db.query(Product).filter(Product.image_url.is_(None)).all()
+    for p in products:
+        p.image_url = f"/products/{p.sku.lower()}.svg"
+    if products:
+        db.commit()
+
+
 def init_and_seed() -> None:
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
+        _ensure_product_image_column(db)
         seed_database(db)
     finally:
         db.close()

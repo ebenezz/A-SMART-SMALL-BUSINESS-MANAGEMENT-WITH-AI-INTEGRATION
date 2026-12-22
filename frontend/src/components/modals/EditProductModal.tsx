@@ -23,6 +23,7 @@ export function EditProductModal({
     cost_price: String(product.cost_price ?? 0),
     selling_price: String(product.selling_price),
     min_stock_threshold: String(product.min_stock_threshold),
+    image_url: product.image_url || "",
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -45,6 +46,7 @@ export function EditProductModal({
       cost_price: Number(form.cost_price),
       selling_price: Number(form.selling_price),
       min_stock_threshold: Number(form.min_stock_threshold),
+      image_url: form.image_url.trim() || "/products/default.svg",
     });
     await onSaved();
     onClose();
@@ -69,6 +71,9 @@ export function EditProductModal({
         </div>
         <FormField label="Min Stock Alert" error={errors.min_stock_threshold}>
           <input type="number" className={`input ${errors.min_stock_threshold ? "has-error" : ""}`} value={form.min_stock_threshold} onChange={(e) => setForm({ ...form, min_stock_threshold: e.target.value })} />
+        </FormField>
+        <FormField label="Image URL (optional)">
+          <input className="input" value={form.image_url} onChange={(e) => setForm({ ...form, image_url: e.target.value })} />
         </FormField>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
           <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>

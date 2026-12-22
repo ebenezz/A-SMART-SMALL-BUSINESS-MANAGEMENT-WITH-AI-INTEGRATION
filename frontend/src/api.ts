@@ -80,6 +80,7 @@ export const api = {
     selling_price: number;
     stock_qty: number;
     min_stock_threshold: number;
+    image_url?: string;
   }) =>
     request<Product>("/api/products", {
       method: "POST",
@@ -95,6 +96,7 @@ export const api = {
       cost_price?: number;
       selling_price?: number;
       min_stock_threshold?: number;
+      image_url?: string;
       supplier_id?: number | null;
     }
   ) =>

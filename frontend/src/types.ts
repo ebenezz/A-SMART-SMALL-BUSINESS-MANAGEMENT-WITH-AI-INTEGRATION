@@ -19,6 +19,7 @@ export interface Product {
   selling_price: number;
   stock_qty: number;
   min_stock_threshold: number;
+  image_url: string | null;
   supplier_id: number | null;
   is_active: boolean;
   is_low_stock: boolean;

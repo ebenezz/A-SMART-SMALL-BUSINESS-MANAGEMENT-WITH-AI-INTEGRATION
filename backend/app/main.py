@@ -73,6 +73,7 @@ def serialize_product(p: Product, role: str) -> ProductOut:
         selling_price=p.selling_price,
         stock_qty=p.stock_qty,
         min_stock_threshold=p.min_stock_threshold,
+        image_url=p.image_url,
         supplier_id=p.supplier_id,
         is_active=p.is_active,
         is_low_stock=p.stock_qty <= p.min_stock_threshold,

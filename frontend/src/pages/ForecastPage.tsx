@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
-import { BrainCircuit, PackagePlus } from "lucide-react";
+import { BrainCircuit, PackagePlus, Search } from "lucide-react";
 import { api } from "../api";
+import { CustomSelect } from "../components/CustomUI";
+import { Pagination } from "../components/Pagination";
 import { StockInModal } from "../components/modals/StockInModal";
 import { translations, type Lang } from "../i18n";
 import type { ForecastResponse, ProductForecast } from "../types";
+
+const PAGE_SIZE = 6;
 
 function getUrgencyLabel(urgency: ProductForecast["urgency"], t: (typeof translations)[Lang]): string {
   if (urgency === "reorder_now") return t.reorderNow;
@@ -30,9 +34,9 @@ function DemandPreviewChart({
       <div style={{ fontWeight: 600, fontSize: "0.92rem", marginBottom: "0.75rem" }}>
         {title}: {lang === "am" ? forecast.name_am : forecast.name_en}
       </div>
-      <div style={{ display: "flex", alignItems: "flex-end", gap: "6px", height: "120px", padding: "0.5rem 0", borderBottom: "1px solid var(--ink-subtle)" }}>
+      <div style={{ display: "flex", alignItems: "flex-end", gap: "6px", height: "115px", padding: "0.5rem 0", borderBottom: "1px solid var(--ink-subtle)" }}>
         {bars.map((bar, idx) => {
-          const h = Math.max(6, Math.round((bar.val / maxVal) * 92));
+          const h = Math.max(6, Math.round((bar.val / maxVal) * 88));
           return (
             <div key={`${bar.pred ? "p" : "h"}-${bar.label}`} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: "4px" }} title={`${bar.label}: ${bar.val}`}>
               <div
@@ -59,15 +63,17 @@ function DemandPreviewChart({
 export function ForecastPage({ lang, onRestocked }: { lang: Lang; onRestocked?: () => Promise<void> }) {
   const t = translations[lang];
   const [forecastData, setForecastData] = useState<ForecastResponse | null>(null);
-  const [selectedForecast, setSelectedForecast] = useState<ProductForecast | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
   const [retraining, setRetraining] = useState(false);
   const [restockTarget, setRestockTarget] = useState<ProductForecast | null>(null);
 
   const load = async () => {
     const data = await api.getWeeklyForecast();
     setForecastData(data);
-    if (data.forecasts.length > 0) {
-      setSelectedForecast((prev) => prev || data.forecasts[0]);
+    if (data.forecasts.length > 0 && selectedId === null) {
+      setSelectedId(data.forecasts[0].product_id);
     }
   };
 
@@ -76,6 +82,17 @@ export function ForecastPage({ lang, onRestocked }: { lang: Lang; onRestocked?: 
   }, []);
 
   if (!forecastData) return <div className="card">Loading AI forecasts...</div>;
+
+  const selectedForecast =
+    forecastData.forecasts.find((f) => f.product_id === selectedId) || forecastData.forecasts[0];
+
+  // Show only actionable reorder alerts (not the full product catalog)
+  const alerts = forecastData.forecasts.filter((f) => {
+    if (f.suggested_reorder_qty <= 0) return false;
+    const q = search.trim().toLowerCase();
+    return !q || f.name_en.toLowerCase().includes(q) || f.name_am.includes(q) || f.sku.toLowerCase().includes(q);
+  });
+  const pagedAlerts = alerts.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1rem", flex: 1, minHeight: 0 }}>
@@ -91,21 +108,33 @@ export function ForecastPage({ lang, onRestocked }: { lang: Lang; onRestocked?: 
               </p>
             )}
           </div>
-          <button
-            className="btn btn-primary"
-            disabled={retraining}
-            onClick={async () => {
-              setRetraining(true);
-              try {
-                await api.retrainForecast();
-                await load();
-              } finally {
-                setRetraining(false);
-              }
-            }}
-          >
-            <BrainCircuit size={15} /> {retraining ? t.retraining : t.retrainModel}
-          </button>
+          <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
+            <div style={{ width: 230 }}>
+              <CustomSelect
+                value={String(selectedForecast?.product_id ?? "")}
+                onChange={(v) => setSelectedId(Number(v))}
+                options={forecastData.forecasts.map((f) => ({
+                  value: String(f.product_id),
+                  label: lang === "am" ? f.name_am : f.name_en,
+                }))}
+              />
+            </div>
+            <button
+              className="btn btn-primary"
+              disabled={retraining}
+              onClick={async () => {
+                setRetraining(true);
+                try {
+                  await api.retrainForecast();
+                  await load();
+                } finally {
+                  setRetraining(false);
+                }
+              }}
+            >
+              <BrainCircuit size={15} /> {retraining ? t.retraining : t.retrainModel}
+            </button>
+          </div>
         </div>
         <div className="kpi-grid">
           <div className="kpi-card is-accent"><div className="kpi-label">{t.reorderNowCount}</div><div className="kpi-value">{forecastData.summary.reorder_now_count}</div></div>
@@ -117,47 +146,67 @@ export function ForecastPage({ lang, onRestocked }: { lang: Lang; onRestocked?: 
 
       {selectedForecast && <DemandPreviewChart forecast={selectedForecast} lang={lang} title={t.trendPreview} />}
 
-      <div className="card" style={{ overflow: "auto", flex: 1 }}>
-        <table className="table">
-          <thead>
-            <tr><th>Product</th><th>{t.currentStock}</th><th>{t.predictedDemand}</th><th>{t.safetyStock}</th><th>{t.suggestedReorder}</th><th>MAE</th><th>{t.status}</th><th>Action</th></tr>
-          </thead>
-          <tbody>
-            {forecastData.forecasts.map((f) => (
-              <tr
-                key={f.product_id}
-                onClick={() => setSelectedForecast(f)}
-                style={{ cursor: "pointer", background: selectedForecast?.product_id === f.product_id ? "var(--accent-soft)" : undefined }}
-              >
-                <td>
-                  <strong>{lang === "am" ? f.name_am : f.name_en}</strong>
-                  <div style={{ fontSize: "0.74rem", color: "var(--ink-muted)" }}>{f.sku} • {f.method}</div>
-                </td>
-                <td>{f.current_stock} {f.unit}</td>
-                <td><strong>{f.predicted_weekly_demand}</strong> {f.unit}</td>
-                <td>{f.safety_stock} {f.unit}</td>
-                <td><strong style={{ color: f.suggested_reorder_qty > 0 ? "var(--accent)" : "var(--ink)" }}>{f.suggested_reorder_qty} {f.unit}</strong></td>
-                <td>{f.mae}</td>
-                <td><span className={`badge ${f.urgency === "ok" ? "badge-accent" : "badge-ink"}`}>{getUrgencyLabel(f.urgency, t)}</span></td>
-                <td>
-                  {f.suggested_reorder_qty > 0 && (
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      style={{ padding: "0.35rem 0.65rem", fontSize: "0.78rem" }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setRestockTarget(f);
-                      }}
-                    >
-                      <PackagePlus size={13} /> {t.restockSuggested} ({f.suggested_reorder_qty})
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="card" style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
+        <div className="page-header" style={{ marginBottom: "0.75rem" }}>
+          <h4 style={{ margin: 0, fontSize: "0.98rem" }}>{t.reorderAlertsOnly} ({alerts.length})</h4>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+            <Search size={15} color="var(--ink-muted)" />
+            <input
+              className="input"
+              style={{ width: 210 }}
+              placeholder={t.searchPlaceholder}
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+        </div>
+
+        <div style={{ overflow: "auto", flex: 1 }}>
+          {pagedAlerts.length === 0 ? (
+            <p style={{ color: "var(--ink-muted)", fontSize: "0.9rem" }}>All products are sufficiently stocked for next week.</p>
+          ) : (
+            <table className="table">
+              <thead>
+                <tr><th>Product</th><th>{t.currentStock}</th><th>{t.predictedDemand}</th><th>{t.suggestedReorder}</th><th>{t.status}</th><th>Action</th></tr>
+              </thead>
+              <tbody>
+                {pagedAlerts.map((f) => (
+                  <tr
+                    key={f.product_id}
+                    onClick={() => setSelectedId(f.product_id)}
+                    style={{ cursor: "pointer", background: selectedId === f.product_id ? "var(--accent-soft)" : undefined }}
+                  >
+                    <td>
+                      <strong>{lang === "am" ? f.name_am : f.name_en}</strong>
+                      <div style={{ fontSize: "0.74rem", color: "var(--ink-muted)" }}>{f.sku} • MAE {f.mae}</div>
+                    </td>
+                    <td>{f.current_stock} {f.unit}</td>
+                    <td><strong>{f.predicted_weekly_demand}</strong> {f.unit}</td>
+                    <td><strong style={{ color: "var(--accent)" }}>{f.suggested_reorder_qty} {f.unit}</strong></td>
+                    <td><span className="badge badge-ink">{getUrgencyLabel(f.urgency, t)}</span></td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        style={{ padding: "0.35rem 0.65rem", fontSize: "0.78rem" }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setRestockTarget(f);
+                        }}
+                      >
+                        <PackagePlus size={13} /> {t.restockSuggested} ({f.suggested_reorder_qty})
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+        <Pagination page={page} totalItems={alerts.length} pageSize={PAGE_SIZE} onPageChange={setPage} />
       </div>
 
       {restockTarget && (
