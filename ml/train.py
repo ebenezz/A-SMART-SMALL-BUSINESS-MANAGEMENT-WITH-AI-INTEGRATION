@@ -13,15 +13,33 @@ from sklearn.ensemble import RandomForestRegressor
 
 ML_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(ML_DIR)
-DEFAULT_DB_PATH = os.path.join(ROOT_DIR, "backend", "smart_business.db")
+BACKEND_DIR = os.path.join(ROOT_DIR, "backend")
+DEFAULT_DB_PATH = os.path.join(BACKEND_DIR, "smart_business.db")
 ARTIFACTS_DIR = os.path.join(ML_DIR, "artifacts")
 MODEL_PATH = os.path.join(ARTIFACTS_DIR, "demand_model.joblib")
 METRICS_PATH = os.path.join(ARTIFACTS_DIR, "model_metrics.json")
 
-if ROOT_DIR not in sys.path:
-    sys.path.insert(0, ROOT_DIR)
+for p in (ROOT_DIR, BACKEND_DIR):
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
+from app.seed import init_and_seed
 from ml.features import FEATURE_NAMES, build_feature_vector
+
+
+def _ensure_db_seeded(db_path: str) -> None:
+    if not os.path.exists(db_path):
+        init_and_seed()
+        return
+    conn = sqlite3.connect(db_path)
+    try:
+        has_products = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='products'"
+        ).fetchone()
+    finally:
+        conn.close()
+    if not has_products:
+        init_and_seed()
 
 
 def _load_daily_sales_from_sqlite(db_path: str, history_days: int = 60):
@@ -61,6 +79,8 @@ def train_and_save(db_path: str = DEFAULT_DB_PATH, history_days: int = 60) -> Di
     evaluate on a 7-day holdout split, and save the .joblib model + metrics.
     """
     os.makedirs(ARTIFACTS_DIR, exist_ok=True)
+    if db_path == DEFAULT_DB_PATH:
+        _ensure_db_seeded(db_path)
     products, all_dates, daily_map = _load_daily_sales_from_sqlite(db_path, history_days)
 
     x_train, y_train = [], []
