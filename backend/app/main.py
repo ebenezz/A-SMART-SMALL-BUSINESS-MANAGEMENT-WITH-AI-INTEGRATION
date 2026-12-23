@@ -58,9 +58,16 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+CORS_ORIGINS = [
+    o.strip()
+    for o in os.environ.get("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
+    if o.strip()
+]
+SHOW_DEMO_RESET_CODE = os.environ.get("SHOW_DEMO_RESET_CODE", "true").lower() == "true"
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -183,7 +190,10 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
     db.add(reset)
     log_audit(db, user.id, "FORGOT_PASSWORD", "user", user.id, "Generated recovery code")
     db.commit()
-    return {"status": "code_generated", "demo_code": code, "expires_in_minutes": 15}
+    resp: dict = {"status": "code_generated", "expires_in_minutes": 15}
+    if SHOW_DEMO_RESET_CODE:
+        resp["demo_code"] = code
+    return resp
 
 
 @app.post("/api/auth/reset-password")

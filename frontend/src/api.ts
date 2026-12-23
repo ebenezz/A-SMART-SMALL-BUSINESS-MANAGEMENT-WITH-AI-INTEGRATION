@@ -14,6 +14,11 @@ import type {
 } from "./types";
 
 const TOKEN_KEY = "sbms_token";
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+
+export function apiUrl(path: string): string {
+  return `${API_BASE}${path}`;
+}
 
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -36,7 +41,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
   }
-  const res = await fetch(path, { ...options, headers });
+  const res = await fetch(apiUrl(path), { ...options, headers });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(err.detail || "Request failed");
@@ -46,7 +51,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 export async function downloadWithAuth(path: string, filename: string): Promise<void> {
   const token = getStoredToken();
-  const res = await fetch(path, {
+  const res = await fetch(apiUrl(path), {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (!res.ok) throw new Error("Export failed");
@@ -92,7 +97,7 @@ export const api = {
     const token = getStoredToken();
     const body = new FormData();
     body.append("file", file);
-    const res = await fetch("/api/products/upload-image", {
+    const res = await fetch(apiUrl("/api/products/upload-image"), {
       method: "POST",
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       body,
