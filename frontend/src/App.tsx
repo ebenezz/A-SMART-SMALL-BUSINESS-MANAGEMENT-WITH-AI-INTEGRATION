@@ -365,7 +365,7 @@ export default function App() {
                 )}
               </button>
               {showNotifs && (
-                <div className="custom-popover" style={{ left: "auto", right: 0, width: 330, maxHeight: 370, overflowY: "auto", padding: "0.7rem" }}>
+                <div className="custom-popover notif-popover" style={{ left: "auto", right: 0, width: 330, maxHeight: 370, overflowY: "auto", padding: "0.7rem" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.55rem", padding: "0 0.25rem" }}>
                     <span style={{ fontWeight: 700, fontSize: "0.85rem" }}>
                       {t.notifications} ({unreadCount})

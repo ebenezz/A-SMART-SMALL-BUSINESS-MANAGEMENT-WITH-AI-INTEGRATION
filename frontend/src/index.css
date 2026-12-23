@@ -496,6 +496,15 @@ input {
   .custom-popover {
     max-width: calc(100vw - 2rem);
   }
+  .notif-popover {
+    position: fixed !important;
+    top: 116px !important;
+    left: 0.85rem !important;
+    right: 0.85rem !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: 65vh !important;
+  }
   .modal {
     max-height: 90vh;
     overflow-y: auto;
