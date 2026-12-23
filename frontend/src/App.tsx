@@ -8,9 +8,9 @@ import {
   LogOut,
   Package,
   ReceiptText,
+  Search,
   ShieldCheck,
   ShoppingCart,
-  Store,
   Truck,
   Users,
 } from "lucide-react";
@@ -45,6 +45,15 @@ function defaultTabForRole(role: User["role"]): Tab {
   if (role === "owner") return "overview";
   if (role === "inventory_manager") return "inventory";
   return "pos";
+}
+
+function getInitials(name: string): string {
+  return name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("");
 }
 
 export default function App() {
@@ -99,87 +108,117 @@ export default function App() {
 
   const canManageInventory = user.role === "owner" || user.role === "inventory_manager";
   const isOwner = user.role === "owner";
+  const nowLabel = new Date().toLocaleString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
-        <div style={{ overflowY: "auto" }}>
-          <div className="brand" style={{ marginBottom: "1.35rem" }}>
-            <div className="brand-icon"><Store size={18} /></div>
-            <div>
-              <div className="brand-title">{t.appTitle}</div>
-              <div className="brand-sub">Retail & AI Suite</div>
+      <div className="rail-wrap">
+        <div className="rail-brand">{lang === "am" ? "ብልጥ ንግድ" : "SMARTBIZ"}</div>
+        <aside className="sidebar">
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "1rem", width: "100%" }}>
+            <div className="avatar-circle" title={`${user.full_name} (${user.role})`}>
+              {getInitials(user.full_name)}
             </div>
+
+            <nav className="nav-list">
+              {isOwner && (
+                <button className={`nav-item ${tab === "overview" ? "active" : ""}`} onClick={() => setTab("overview")}>
+                  <LayoutDashboard size={18} />
+                  <span>{t.overviewTab}</span>
+                </button>
+              )}
+              <button className={`nav-item ${tab === "pos" ? "active" : ""}`} onClick={() => setTab("pos")}>
+                <ShoppingCart size={18} />
+                <span>POS</span>
+              </button>
+              <button className={`nav-item ${tab === "sales" ? "active" : ""}`} onClick={() => setTab("sales")}>
+                <History size={18} />
+                <span>{t.salesTab}</span>
+              </button>
+              {canManageInventory && (
+                <button className={`nav-item ${tab === "inventory" ? "active" : ""}`} onClick={() => setTab("inventory")}>
+                  <Package size={18} />
+                  <span>{t.inventoryTab}</span>
+                </button>
+              )}
+              {canManageInventory && (
+                <button className={`nav-item ${tab === "suppliers" ? "active" : ""}`} onClick={() => setTab("suppliers")}>
+                  <Truck size={18} />
+                  <span>{t.suppliersTab}</span>
+                </button>
+              )}
+              {canManageInventory && (
+                <button className={`nav-item ${tab === "forecast" ? "active" : ""}`} onClick={() => setTab("forecast")}>
+                  <BrainCircuit size={18} />
+                  <span>AI</span>
+                </button>
+              )}
+              {isOwner && (
+                <button className={`nav-item ${tab === "finance" ? "active" : ""}`} onClick={() => setTab("finance")}>
+                  <BarChart3 size={18} />
+                  <span>P&amp;L</span>
+                </button>
+              )}
+              {isOwner && (
+                <button className={`nav-item ${tab === "expenses" ? "active" : ""}`} onClick={() => setTab("expenses")}>
+                  <ReceiptText size={18} />
+                  <span>{t.expensesTab}</span>
+                </button>
+              )}
+              {isOwner && (
+                <button className={`nav-item ${tab === "team" ? "active" : ""}`} onClick={() => setTab("team")}>
+                  <Users size={18} />
+                  <span>Team</span>
+                </button>
+              )}
+              {isOwner && (
+                <button className={`nav-item ${tab === "audit" ? "active" : ""}`} onClick={() => setTab("audit")}>
+                  <ShieldCheck size={18} />
+                  <span>Audit</span>
+                </button>
+              )}
+            </nav>
           </div>
 
-          <nav className="nav-list">
-            {isOwner && (
-              <button className={`nav-item ${tab === "overview" ? "active" : ""}`} onClick={() => setTab("overview")}>
-                <LayoutDashboard size={17} /> {t.overviewTab}
-              </button>
-            )}
-            <button className={`nav-item ${tab === "pos" ? "active" : ""}`} onClick={() => setTab("pos")}>
-              <ShoppingCart size={17} /> {t.posTab}
-            </button>
-            <button className={`nav-item ${tab === "sales" ? "active" : ""}`} onClick={() => setTab("sales")}>
-              <History size={17} /> {t.salesTab}
-            </button>
-            {canManageInventory && (
-              <button className={`nav-item ${tab === "inventory" ? "active" : ""}`} onClick={() => setTab("inventory")}>
-                <Package size={17} /> {t.inventoryTab}
-              </button>
-            )}
-            {canManageInventory && (
-              <button className={`nav-item ${tab === "suppliers" ? "active" : ""}`} onClick={() => setTab("suppliers")}>
-                <Truck size={17} /> {t.suppliersTab}
-              </button>
-            )}
-            {canManageInventory && (
-              <button className={`nav-item ${tab === "forecast" ? "active" : ""}`} onClick={() => setTab("forecast")}>
-                <BrainCircuit size={17} /> {t.forecastTab}
-              </button>
-            )}
-            {isOwner && (
-              <button className={`nav-item ${tab === "finance" ? "active" : ""}`} onClick={() => setTab("finance")}>
-                <BarChart3 size={17} /> {t.financeTab}
-              </button>
-            )}
-            {isOwner && (
-              <button className={`nav-item ${tab === "expenses" ? "active" : ""}`} onClick={() => setTab("expenses")}>
-                <ReceiptText size={17} /> {t.expensesTab}
-              </button>
-            )}
-            {isOwner && (
-              <button className={`nav-item ${tab === "team" ? "active" : ""}`} onClick={() => setTab("team")}>
-                <Users size={17} /> {t.teamTab}
-              </button>
-            )}
-            {isOwner && (
-              <button className={`nav-item ${tab === "audit" ? "active" : ""}`} onClick={() => setTab("audit")}>
-                <ShieldCheck size={17} /> {t.auditLogsTab}
-              </button>
-            )}
-          </nav>
-        </div>
-
-        <div className="sidebar-footer">
-          <div className="user-card">
-            <span className="user-name">{user.full_name}</span>
-            <span className="role-pill">{user.role.replace("_", " ")}</span>
-          </div>
-          <div className="sidebar-actions">
+          <div className="sidebar-footer">
             <button className="ghost-dark-btn" onClick={() => setLang(lang === "en" ? "am" : "en")}>
-              <Languages size={14} /> {lang === "en" ? "አማርኛ" : "English"}
+              <Languages size={13} /> {lang === "en" ? "አማ" : "EN"}
             </button>
             <button className="ghost-dark-btn" onClick={() => { setStoredToken(null); setUser(null); }}>
-              <LogOut size={14} /> Exit
+              <LogOut size={13} /> Exit
             </button>
           </div>
-        </div>
-      </aside>
+        </aside>
+      </div>
 
       <main className="main-area">
-        {tab === "overview" && isOwner && <OverviewPage lang={lang} />}
+        <div className="top-utility-bar">
+          <div className="search-pill">
+            <input
+              placeholder={t.searchPlaceholder}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <button type="button" className="search-pill-btn" aria-label="Search">
+              <Search size={15} />
+            </button>
+          </div>
+          <div className="date-pill">
+            <span>{nowLabel}</span>
+            <span className="badge badge-accent">{user.role.replace("_", " ")}</span>
+          </div>
+        </div>
+
+        {tab === "overview" && isOwner && (
+          <OverviewPage lang={lang} onOpenForecast={() => setTab("forecast")} />
+        )}
         {tab === "pos" && (
           <PosPage
             lang={lang}

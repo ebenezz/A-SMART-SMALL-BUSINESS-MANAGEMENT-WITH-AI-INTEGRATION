@@ -3,11 +3,12 @@ import { BrainCircuit, PackagePlus, Search } from "lucide-react";
 import { api } from "../api";
 import { CustomSelect } from "../components/CustomUI";
 import { Pagination } from "../components/Pagination";
+import { PillTable } from "../components/PillTable";
 import { StockInModal } from "../components/modals/StockInModal";
 import { translations, type Lang } from "../i18n";
 import type { ForecastResponse, ProductForecast } from "../types";
 
-const PAGE_SIZE = 6;
+const PAGE_SIZE = 5;
 
 function getUrgencyLabel(urgency: ProductForecast["urgency"], t: (typeof translations)[Lang]): string {
   if (urgency === "reorder_now") return t.reorderNow;
@@ -30,31 +31,24 @@ function DemandPreviewChart({
   ];
   const maxVal = Math.max(1, ...bars.map((a) => a.val));
   return (
-    <div className="card">
-      <div style={{ fontWeight: 600, fontSize: "0.92rem", marginBottom: "0.75rem" }}>
+    <div style={{ background: "var(--canvas)", borderRadius: "14px", padding: "0.85rem" }}>
+      <div style={{ fontWeight: 600, fontSize: "0.82rem", marginBottom: "0.55rem" }}>
         {title}: {lang === "am" ? forecast.name_am : forecast.name_en}
       </div>
-      <div style={{ display: "flex", alignItems: "flex-end", gap: "6px", height: "115px", padding: "0.5rem 0", borderBottom: "1px solid var(--ink-subtle)" }}>
+      <div style={{ display: "flex", alignItems: "flex-end", gap: "4px", height: "96px", borderBottom: "1px solid var(--ink-subtle)", paddingBottom: "4px" }}>
         {bars.map((bar, idx) => {
-          const h = Math.max(6, Math.round((bar.val / maxVal) * 88));
+          const h = Math.max(5, Math.round((bar.val / maxVal) * 76));
           return (
-            <div key={`${bar.pred ? "p" : "h"}-${bar.label}`} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: "4px" }} title={`${bar.label}: ${bar.val}`}>
-              <div
-                style={{
-                  width: "100%",
-                  height: `${h}px`,
-                  background: bar.pred ? "var(--accent)" : "rgba(15, 23, 42, 0.22)",
-                  borderRadius: "4px 4px 0 0",
-                }}
-              />
-              <span style={{ fontSize: "0.65rem", color: "var(--ink-muted)" }}>{idx % 3 === 0 ? bar.label : ""}</span>
+            <div key={`${bar.pred ? "p" : "h"}-${bar.label}`} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: "2px" }} title={`${bar.label}: ${bar.val}`}>
+              <div style={{ width: "100%", height: `${h}px`, background: bar.pred ? "var(--rose)" : "var(--ink)", borderRadius: "3px 3px 0 0" }} />
+              <span style={{ fontSize: "0.56rem", color: "var(--ink-muted)" }}>{idx % 4 === 0 ? bar.label : ""}</span>
             </div>
           );
         })}
       </div>
-      <div style={{ display: "flex", gap: "1.25rem", fontSize: "0.78rem", marginTop: "0.55rem", color: "var(--ink-muted)" }}>
-        <span>■ Historical Daily Sales</span>
-        <span style={{ color: "var(--accent)", fontWeight: 600 }}>■ AI Predicted Next 7 Days</span>
+      <div style={{ display: "flex", gap: "0.85rem", fontSize: "0.7rem", marginTop: "0.45rem", color: "var(--ink-muted)" }}>
+        <span>■ Historical</span>
+        <span style={{ color: "var(--rose)", fontWeight: 600 }}>■ AI Next 7d</span>
       </div>
     </div>
   );
@@ -86,7 +80,6 @@ export function ForecastPage({ lang, onRestocked }: { lang: Lang; onRestocked?: 
   const selectedForecast =
     forecastData.forecasts.find((f) => f.product_id === selectedId) || forecastData.forecasts[0];
 
-  // Show only actionable reorder alerts (not the full product catalog)
   const alerts = forecastData.forecasts.filter((f) => {
     if (f.suggested_reorder_qty <= 0) return false;
     const q = search.trim().toLowerCase();
@@ -95,33 +88,27 @@ export function ForecastPage({ lang, onRestocked }: { lang: Lang; onRestocked?: 
   const pagedAlerts = alerts.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "1rem", flex: 1, minHeight: 0 }}>
-      <div className="card">
-        <div className="page-header" style={{ marginBottom: "1rem" }}>
-          <div>
-            <h3 className="page-title" style={{ fontSize: "1.12rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-              <BrainCircuit size={20} color="var(--accent)" /> {t.forecastTitle}
-            </h3>
-            {forecastData.model_info && (
-              <p className="page-subtitle">
-                Model: <strong>{forecastData.model_info.algorithm}</strong> • Train: {forecastData.model_info.train_samples} rows • Holdout MAE: <strong>{forecastData.model_info.test_mae}</strong> (Baseline MA: {forecastData.model_info.baseline_ma_mae})
-              </p>
-            )}
+    <div className="workspace-split">
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem", minHeight: 0 }}>
+        <div className="kpi-banner-row">
+          <div className="kpi-strip">
+            <div><div className="kpi-label">{t.reorderNowCount}</div><div className="kpi-value">{forecastData.summary.reorder_now_count}</div></div>
+            <div><div className="kpi-label">{t.watchCount}</div><div className="kpi-value">{forecastData.summary.watch_count}</div></div>
+            <div><div className="kpi-label">{t.avgMae}</div><div className="kpi-value">{forecastData.summary.avg_mae}</div></div>
           </div>
-          <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
-            <div style={{ width: 230 }}>
-              <CustomSelect
-                value={String(selectedForecast?.product_id ?? "")}
-                onChange={(v) => setSelectedId(Number(v))}
-                options={forecastData.forecasts.map((f) => ({
-                  value: String(f.product_id),
-                  label: lang === "am" ? f.name_am : f.name_en,
-                }))}
-              />
+
+          <div className="accent-promo-card">
+            <div style={{ fontSize: "0.8rem", fontWeight: 700 }}>
+              {forecastData.model_info?.algorithm || "RandomForestRegressor"}
+            </div>
+            <div style={{ fontSize: "0.75rem", opacity: 0.9 }}>
+              Holdout MAE: {forecastData.model_info?.test_mae ?? "-"}
             </div>
             <button
-              className="btn btn-primary"
+              type="button"
+              className="btn btn-secondary"
               disabled={retraining}
+              style={{ alignSelf: "flex-start", padding: "0.35rem 0.7rem", fontSize: "0.76rem" }}
               onClick={async () => {
                 setRetraining(true);
                 try {
@@ -132,28 +119,18 @@ export function ForecastPage({ lang, onRestocked }: { lang: Lang; onRestocked?: 
                 }
               }}
             >
-              <BrainCircuit size={15} /> {retraining ? t.retraining : t.retrainModel}
+              <BrainCircuit size={13} /> {retraining ? t.retraining : t.retrainModel}
             </button>
           </div>
         </div>
-        <div className="kpi-grid">
-          <div className="kpi-card is-accent"><div className="kpi-label">{t.reorderNowCount}</div><div className="kpi-value">{forecastData.summary.reorder_now_count}</div></div>
-          <div className="kpi-card"><div className="kpi-label">{t.watchCount}</div><div className="kpi-value">{forecastData.summary.watch_count}</div></div>
-          <div className="kpi-card"><div className="kpi-label">{t.avgMae}</div><div className="kpi-value">{forecastData.summary.avg_mae} /day</div></div>
-          <div className="kpi-card"><div className="kpi-label">{t.avgMape}</div><div className="kpi-value">{forecastData.summary.avg_mape}%</div></div>
-        </div>
-      </div>
 
-      {selectedForecast && <DemandPreviewChart forecast={selectedForecast} lang={lang} title={t.trendPreview} />}
-
-      <div className="card" style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
-        <div className="page-header" style={{ marginBottom: "0.75rem" }}>
-          <h4 style={{ margin: 0, fontSize: "0.98rem" }}>{t.reorderAlertsOnly} ({alerts.length})</h4>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
-            <Search size={15} color="var(--ink-muted)" />
+        <div className="page-header" style={{ marginBottom: 0 }}>
+          <h3 className="page-title">{t.reorderAlertsOnly} ({alerts.length})</h3>
+          <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+            <Search size={14} color="var(--ink-muted)" />
             <input
               className="input"
-              style={{ width: 210 }}
+              style={{ width: 200 }}
               placeholder={t.searchPlaceholder}
               value={search}
               onChange={(e) => {
@@ -164,50 +141,69 @@ export function ForecastPage({ lang, onRestocked }: { lang: Lang; onRestocked?: 
           </div>
         </div>
 
-        <div style={{ overflow: "auto", flex: 1 }}>
-          {pagedAlerts.length === 0 ? (
-            <p style={{ color: "var(--ink-muted)", fontSize: "0.9rem" }}>All products are sufficiently stocked for next week.</p>
-          ) : (
-            <table className="table">
-              <thead>
-                <tr><th>Product</th><th>{t.currentStock}</th><th>{t.predictedDemand}</th><th>{t.suggestedReorder}</th><th>{t.status}</th><th>Action</th></tr>
-              </thead>
-              <tbody>
-                {pagedAlerts.map((f) => (
-                  <tr
-                    key={f.product_id}
-                    onClick={() => setSelectedId(f.product_id)}
-                    style={{ cursor: "pointer", background: selectedId === f.product_id ? "var(--accent-soft)" : undefined }}
-                  >
-                    <td>
-                      <strong>{lang === "am" ? f.name_am : f.name_en}</strong>
-                      <div style={{ fontSize: "0.74rem", color: "var(--ink-muted)" }}>{f.sku} • MAE {f.mae}</div>
-                    </td>
-                    <td>{f.current_stock} {f.unit}</td>
-                    <td><strong>{f.predicted_weekly_demand}</strong> {f.unit}</td>
-                    <td><strong style={{ color: "var(--accent)" }}>{f.suggested_reorder_qty} {f.unit}</strong></td>
-                    <td><span className="badge badge-ink">{getUrgencyLabel(f.urgency, t)}</span></td>
-                    <td>
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        style={{ padding: "0.35rem 0.65rem", fontSize: "0.78rem" }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setRestockTarget(f);
-                        }}
-                      >
-                        <PackagePlus size={13} /> {t.restockSuggested} ({f.suggested_reorder_qty})
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
+        <PillTable
+          data={pagedAlerts}
+          getRowKey={(f) => f.product_id}
+          selectedKey={selectedForecast?.product_id}
+          onRowClick={(f) => setSelectedId(f.product_id)}
+          emptyText="All products are sufficiently stocked for next week."
+          columns={[
+            {
+              key: "product",
+              header: "Product",
+              width: "1.8fr",
+              render: (f) => (
+                <>
+                  <strong>{lang === "am" ? f.name_am : f.name_en}</strong>
+                  <div className="muted-sub">{f.sku} • MAE {f.mae}</div>
+                </>
+              ),
+            },
+            { key: "stock", header: "Stock", width: "0.8fr", render: (f) => <span>{f.current_stock} {f.unit}</span> },
+            { key: "demand", header: "7d Demand", width: "0.9fr", render: (f) => <strong>{f.predicted_weekly_demand} {f.unit}</strong> },
+            { key: "reorder", header: "Reorder", width: "0.9fr", render: (f) => <strong>+{f.suggested_reorder_qty} {f.unit}</strong> },
+            { key: "status", header: t.status, width: "0.9fr", render: (f) => <span className="badge badge-ink">{getUrgencyLabel(f.urgency, t)}</span> },
+          ]}
+        />
+
         <Pagination page={page} totalItems={alerts.length} pageSize={PAGE_SIZE} onPageChange={setPage} />
       </div>
+
+      <aside className="inspector-panel">
+        <div style={{ display: "grid", gap: "0.85rem" }}>
+          <CustomSelect
+            label="Inspect Product Forecast"
+            value={String(selectedForecast?.product_id ?? "")}
+            onChange={(v) => setSelectedId(Number(v))}
+            options={forecastData.forecasts.map((f) => ({
+              value: String(f.product_id),
+              label: lang === "am" ? f.name_am : f.name_en,
+            }))}
+          />
+          {selectedForecast && (
+            <>
+              <DemandPreviewChart forecast={selectedForecast} lang={lang} title={t.trendPreview} />
+              <div style={{ display: "grid", gap: "0.35rem", fontSize: "0.82rem" }}>
+                <div style={{ display: "flex", justifyContent: "space-between" }}><span className="muted-sub">{t.currentStock}</span><strong>{selectedForecast.current_stock} {selectedForecast.unit}</strong></div>
+                <div style={{ display: "flex", justifyContent: "space-between" }}><span className="muted-sub">{t.predictedDemand}</span><strong>{selectedForecast.predicted_weekly_demand} {selectedForecast.unit}</strong></div>
+                <div style={{ display: "flex", justifyContent: "space-between" }}><span className="muted-sub">{t.safetyStock}</span><span>{selectedForecast.safety_stock} {selectedForecast.unit}</span></div>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.92rem" }}><span className="muted-sub">{t.suggestedReorder}</span><strong style={{ color: "var(--rose)" }}>{selectedForecast.suggested_reorder_qty} {selectedForecast.unit}</strong></div>
+              </div>
+            </>
+          )}
+        </div>
+
+        {selectedForecast && selectedForecast.suggested_reorder_qty > 0 && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ width: "100%" }}
+            onClick={() => setRestockTarget(selectedForecast)}
+          >
+            <PackagePlus size={15} /> {t.restockSuggested} ({selectedForecast.suggested_reorder_qty})
+          </button>
+        )}
+      </aside>
 
       {restockTarget && (
         <StockInModal

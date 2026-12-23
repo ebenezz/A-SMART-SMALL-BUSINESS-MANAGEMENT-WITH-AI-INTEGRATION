@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { api } from "../../api";
 import { translations, type Lang } from "../../i18n";
-import { FormField } from "../CustomUI";
+import { FormField, ImageUploader } from "../CustomUI";
 import { Modal } from "../Modal";
 
 export function AddProductModal({
@@ -86,9 +86,14 @@ export function AddProductModal({
             <input type="number" className="input" value={form.min_stock_threshold} onChange={(e) => setForm({ ...form, min_stock_threshold: e.target.value })} />
           </FormField>
         </div>
-        <FormField label="Image URL (optional)">
-          <input className="input" placeholder="/products/default.svg or https://..." value={form.image_url} onChange={(e) => setForm({ ...form, image_url: e.target.value })} />
-        </FormField>
+        <ImageUploader
+          label="Product Image"
+          value={form.image_url}
+          onUpload={async (file) => {
+            const url = await api.uploadProductImage(file);
+            setForm((prev) => ({ ...prev, image_url: url }));
+          }}
+        />
         <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", marginTop: "0.35rem" }}>
           <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
           <button type="submit" className="btn btn-primary">Create Product</button>

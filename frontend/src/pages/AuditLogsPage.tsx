@@ -3,10 +3,11 @@ import { Search } from "lucide-react";
 import { api } from "../api";
 import { CustomSelect } from "../components/CustomUI";
 import { Pagination } from "../components/Pagination";
+import { PillTable } from "../components/PillTable";
 import { translations, type Lang } from "../i18n";
 import type { AuditLog } from "../types";
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 8;
 
 export function AuditLogsPage({ lang }: { lang: Lang }) {
   const t = translations[lang];
@@ -14,6 +15,7 @@ export function AuditLogsPage({ lang }: { lang: Lang }) {
   const [search, setSearch] = useState("");
   const [actionFilter, setActionFilter] = useState("all");
   const [page, setPage] = useState(1);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
 
   useEffect(() => {
     api.getAuditLogs(200).then(setLogs).catch(console.error);
@@ -34,9 +36,9 @@ export function AuditLogsPage({ lang }: { lang: Lang }) {
   const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
-    <div className="card" style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
-      <div className="page-header">
-        <h3 className="page-title" style={{ fontSize: "1.12rem" }}>{t.auditLogsTab}</h3>
+    <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", flex: 1, minHeight: 0 }}>
+      <div className="page-header" style={{ marginBottom: 0 }}>
+        <h3 className="page-title">{t.auditLogsTab}</h3>
         <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
             <Search size={15} color="var(--ink-muted)" />
@@ -64,24 +66,20 @@ export function AuditLogsPage({ lang }: { lang: Lang }) {
         </div>
       </div>
 
-      <div style={{ overflow: "auto", flex: 1 }}>
-        <table className="table">
-          <thead>
-            <tr><th>Time</th><th>User</th><th>Action</th><th>Entity</th><th>Details</th></tr>
-          </thead>
-          <tbody>
-            {paged.map((lg) => (
-              <tr key={lg.id}>
-                <td>{new Date(lg.created_at).toLocaleString()}</td>
-                <td>{lg.username}</td>
-                <td><span className="badge badge-ink">{lg.action}</span></td>
-                <td>{lg.entity_type} #{lg.entity_id ?? "-"}</td>
-                <td>{lg.details}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <PillTable
+        data={paged}
+        getRowKey={(lg) => lg.id}
+        selectedKey={selectedId}
+        onRowClick={(lg) => setSelectedId(lg.id)}
+        columns={[
+          { key: "time", header: "Time", width: "1.2fr", render: (lg) => <span className="muted-sub">{new Date(lg.created_at).toLocaleString()}</span> },
+          { key: "user", header: "User", width: "0.8fr", render: (lg) => <strong>@{lg.username}</strong> },
+          { key: "action", header: "Action", width: "1fr", render: (lg) => <span className="badge badge-ink">{lg.action}</span> },
+          { key: "entity", header: "Entity", width: "0.8fr", render: (lg) => <span>{lg.entity_type} #{lg.entity_id ?? "-"}</span> },
+          { key: "details", header: "Details", width: "2fr", render: (lg) => <span>{lg.details}</span> },
+        ]}
+      />
+
       <Pagination page={page} totalItems={filtered.length} pageSize={PAGE_SIZE} onPageChange={setPage} />
     </div>
   );

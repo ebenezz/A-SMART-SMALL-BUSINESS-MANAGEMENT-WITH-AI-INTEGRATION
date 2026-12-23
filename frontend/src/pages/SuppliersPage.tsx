@@ -2,17 +2,19 @@ import { useEffect, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { api } from "../api";
 import { Pagination } from "../components/Pagination";
+import { PillTable } from "../components/PillTable";
 import { AddSupplierModal } from "../components/modals/AddSupplierModal";
 import { translations, type Lang } from "../i18n";
 import type { Supplier } from "../types";
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 7;
 
 export function SuppliersPage({ lang }: { lang: Lang }) {
   const t = translations[lang];
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [showAdd, setShowAdd] = useState(false);
 
   const load = async () => {
@@ -37,9 +39,9 @@ export function SuppliersPage({ lang }: { lang: Lang }) {
 
   return (
     <>
-      <div className="card" style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
-        <div className="page-header">
-          <h3 className="page-title" style={{ fontSize: "1.12rem" }}>{t.suppliersTab}</h3>
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", flex: 1, minHeight: 0 }}>
+        <div className="page-header" style={{ marginBottom: 0 }}>
+          <h3 className="page-title">{t.suppliersTab}</h3>
           <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
               <Search size={15} color="var(--ink-muted)" />
@@ -60,24 +62,20 @@ export function SuppliersPage({ lang }: { lang: Lang }) {
           </div>
         </div>
 
-        <div style={{ overflow: "auto", flex: 1 }}>
-          <table className="table">
-            <thead>
-              <tr><th>ID</th><th>Name</th><th>Phone</th><th>Email</th><th>Address</th></tr>
-            </thead>
-            <tbody>
-              {paged.map((s) => (
-                <tr key={s.id}>
-                  <td>{s.id}</td>
-                  <td><strong>{s.name}</strong></td>
-                  <td>{s.phone || "-"}</td>
-                  <td>{s.email || "-"}</td>
-                  <td>{s.address || "-"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <PillTable
+          data={paged}
+          getRowKey={(s) => s.id}
+          selectedKey={selectedId}
+          onRowClick={(s) => setSelectedId(s.id)}
+          columns={[
+            { key: "id", header: "ID", width: "0.4fr", render: (s) => <span>#{s.id}</span> },
+            { key: "name", header: "Supplier Name", width: "1.6fr", render: (s) => <strong>{s.name}</strong> },
+            { key: "phone", header: "Phone", width: "1.1fr", render: (s) => <span>{s.phone || "-"}</span> },
+            { key: "email", header: "Email", width: "1.1fr", render: (s) => <span>{s.email || "-"}</span> },
+            { key: "address", header: "Address", width: "1.4fr", render: (s) => <span className="muted-sub">{s.address || "-"}</span> },
+          ]}
+        />
+
         <Pagination page={page} totalItems={filtered.length} pageSize={PAGE_SIZE} onPageChange={setPage} />
       </div>
 

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Clock, Search, ShoppingCart } from "lucide-react";
+import { Clock, Search, ShoppingBag, ShoppingCart } from "lucide-react";
 import { CheckoutModal } from "../components/modals/CheckoutModal";
 import { ReceiptModal } from "../components/modals/ReceiptModal";
 import { ShiftSummaryModal } from "../components/modals/ShiftSummaryModal";
@@ -34,7 +34,8 @@ export function PosPage({
   const categories = ["All", ...Array.from(new Set(products.map((p) => p.category)))];
   const visibleProducts = category === "All" ? products : products.filter((p) => p.category === category);
 
-  const selectProduct = (product: Product) => {
+  const addToCart = (product: Product) => {
+    if (product.stock_qty <= 0) return;
     setCart((prev) => {
       const existing = prev.find((c) => c.product.id === product.id);
       if (existing) {
@@ -43,6 +44,11 @@ export function PosPage({
       }
       return [...prev, { product, quantity: 1 }];
     });
+  };
+
+  const openQuickCheckout = (product: Product) => {
+    if (product.stock_qty <= 0) return;
+    addToCart(product);
     setShowCheckout(true);
   };
 
@@ -61,8 +67,8 @@ export function PosPage({
 
   return (
     <>
-      <div className="card" style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
-        <div style={{ display: "flex", gap: "0.65rem", alignItems: "center", flexWrap: "wrap", marginBottom: "0.75rem" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem", flex: 1, minHeight: 0 }}>
+        <div style={{ display: "flex", gap: "0.65rem", alignItems: "center", flexWrap: "wrap" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flex: 1, minWidth: 220 }}>
             <Search size={17} color="var(--ink-muted)" />
             <input
@@ -85,7 +91,7 @@ export function PosPage({
           </button>
         </div>
 
-        <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginBottom: "0.85rem" }}>
+        <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
           {categories.map((cat) => (
             <button
               key={cat}
@@ -101,36 +107,49 @@ export function PosPage({
 
         <div className="pos-scroll">
           <div className="product-grid">
-            {visibleProducts.map((p) => (
-              <button
-                key={p.id}
-                className="product-tile"
-                disabled={p.stock_qty <= 0}
-                onClick={() => selectProduct(p)}
-              >
-                <img
-                  src={p.image_url || "/products/default.svg"}
-                  alt={p.name_en}
-                  style={{
-                    width: "100%",
-                    height: "112px",
-                    objectFit: "contain",
-                    borderRadius: "8px",
-                    background: "var(--canvas)",
-                  }}
-                />
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: "0.9rem" }}>{lang === "am" ? p.name_am : p.name_en}</div>
-                  <div style={{ fontSize: "0.78rem", color: "var(--ink-muted)" }}>{lang === "am" ? p.name_en : p.name_am}</div>
+            {visibleProducts.map((p) => {
+              const inCartQty = cart.find((c) => c.product.id === p.id)?.quantity ?? 0;
+              return (
+                <div
+                  key={p.id}
+                  className={`pos-card ${p.stock_qty <= 0 ? "is-disabled" : ""}`}
+                  onClick={() => openQuickCheckout(p)}
+                >
+                  <div className="pos-card-media">
+                    <img src={p.image_url || "/products/default.svg"} alt={p.name_en} />
+                    <span className={`pos-stock-pill ${p.is_low_stock ? "is-low" : ""}`}>
+                      {p.stock_qty} {p.unit}
+                    </span>
+                    <button
+                      type="button"
+                      className="pos-bucket-btn"
+                      disabled={p.stock_qty <= 0}
+                      title="Add to Cart"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        addToCart(p);
+                      }}
+                    >
+                      <ShoppingBag size={15} />
+                      {inCartQty > 0 && <span className="pos-bucket-count">{inCartQty}</span>}
+                    </button>
+                  </div>
+
+                  <div style={{ padding: "0 0.2rem" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.73rem", color: "var(--ink-muted)" }}>
+                      <span>{p.category}</span>
+                      <span>{p.sku}</span>
+                    </div>
+                    <div style={{ fontWeight: 700, fontSize: "0.92rem", marginTop: "0.15rem", color: "var(--ink)" }}>
+                      {lang === "am" ? p.name_am : p.name_en}
+                    </div>
+                    <div style={{ fontWeight: 700, fontSize: "0.9rem", marginTop: "0.18rem", color: "var(--rose)" }}>
+                      {p.selling_price.toFixed(2)} ETB
+                    </div>
+                  </div>
                 </div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
-                  <strong style={{ color: "var(--accent)", fontSize: "0.92rem" }}>{p.selling_price.toFixed(2)} ETB</strong>
-                  <span className={`badge ${p.is_low_stock ? "badge-ink" : "badge-accent"}`}>
-                    {p.stock_qty} {p.unit}
-                  </span>
-                </div>
-              </button>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>

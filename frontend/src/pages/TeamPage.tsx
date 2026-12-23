@@ -3,11 +3,12 @@ import { Plus, Search } from "lucide-react";
 import { api } from "../api";
 import { CustomSelect } from "../components/CustomUI";
 import { Pagination } from "../components/Pagination";
+import { PillTable } from "../components/PillTable";
 import { CreateUserModal } from "../components/modals/CreateUserModal";
 import { translations, type Lang } from "../i18n";
 import type { User } from "../types";
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 7;
 
 export function TeamPage({ lang }: { lang: Lang }) {
   const t = translations[lang];
@@ -15,6 +16,7 @@ export function TeamPage({ lang }: { lang: Lang }) {
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [page, setPage] = useState(1);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [showCreateUser, setShowCreateUser] = useState(false);
 
   const load = async () => {
@@ -36,9 +38,9 @@ export function TeamPage({ lang }: { lang: Lang }) {
 
   return (
     <>
-      <div className="card" style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
-        <div className="page-header">
-          <h3 className="page-title" style={{ fontSize: "1.12rem" }}>{t.teamTab}</h3>
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", flex: 1, minHeight: 0 }}>
+        <div className="page-header" style={{ marginBottom: 0 }}>
+          <h3 className="page-title">{t.teamTab}</h3>
           <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
               <Search size={15} color="var(--ink-muted)" />
@@ -74,38 +76,61 @@ export function TeamPage({ lang }: { lang: Lang }) {
           </div>
         </div>
 
-        <div style={{ overflow: "auto", flex: 1 }}>
-          <table className="table">
-            <thead>
-              <tr><th>ID</th><th>Username</th><th>Full Name</th><th>Role</th><th>{t.status}</th><th>Action</th></tr>
-            </thead>
-            <tbody>
-              {paged.map((u) => (
-                <tr key={u.id}>
-                  <td>{u.id}</td>
-                  <td>{u.username}</td>
-                  <td>{u.full_name}</td>
-                  <td><span className="badge badge-ink">{u.role.replace("_", " ")}</span></td>
-                  <td><span className="badge badge-accent">{u.is_active ? "Active" : "Inactive"}</span></td>
-                  <td>
-                    {u.role !== "owner" && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        onClick={async () => {
-                          await api.toggleUserActive(u.id);
-                          await load();
-                        }}
-                      >
-                        {u.is_active ? "Deactivate" : "Activate"}
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <PillTable
+          data={paged}
+          getRowKey={(u) => u.id}
+          selectedKey={selectedId}
+          onRowClick={(u) => setSelectedId(u.id)}
+          columns={[
+            { key: "id", header: "ID", width: "0.45fr", render: (u) => <span>#{u.id}</span> },
+            {
+              key: "name",
+              header: "Staff Member",
+              width: "1.8fr",
+              render: (u) => (
+                <>
+                  <strong>{u.full_name}</strong>
+                  <div className="muted-sub">@{u.username}</div>
+                </>
+              ),
+            },
+            {
+              key: "role",
+              header: "Role",
+              width: "1.1fr",
+              render: (u) => <span className="badge badge-ink">{u.role.replace("_", " ")}</span>,
+            },
+            {
+              key: "status",
+              header: t.status,
+              width: "0.8fr",
+              render: (u) => <span className="badge badge-accent">{u.is_active ? "Active" : "Inactive"}</span>,
+            },
+            {
+              key: "action",
+              header: "Action",
+              width: "0.9fr",
+              render: (u) =>
+                u.role !== "owner" ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ padding: "0.35rem 0.65rem", fontSize: "0.78rem" }}
+                    onClick={async (e) => {
+                      e.stopPropagation();
+                      await api.toggleUserActive(u.id);
+                      await load();
+                    }}
+                  >
+                    {u.is_active ? "Deactivate" : "Activate"}
+                  </button>
+                ) : (
+                  <span className="muted-sub">-</span>
+                ),
+            },
+          ]}
+        />
+
         <Pagination page={page} totalItems={filtered.length} pageSize={PAGE_SIZE} onPageChange={setPage} />
       </div>
 

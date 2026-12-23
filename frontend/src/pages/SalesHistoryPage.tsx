@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
-import { Search } from "lucide-react";
+import { Printer, Search } from "lucide-react";
 import { api } from "../api";
 import { CustomSelect } from "../components/CustomUI";
 import { Pagination } from "../components/Pagination";
-import { ReceiptModal } from "../components/modals/ReceiptModal";
+import { PillTable } from "../components/PillTable";
 import { translations, type Lang } from "../i18n";
 import type { Sale } from "../types";
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 7;
 
 export function SalesHistoryPage({
   lang,
@@ -27,7 +27,11 @@ export function SalesHistoryPage({
   const [selectedSale, setSelectedSale] = useState<Sale | null>(null);
 
   const load = async () => {
-    setSales(await api.getSales(200));
+    const data = await api.getSales(200);
+    setSales(data);
+    if (data.length > 0) {
+      setSelectedSale((prev) => (prev ? data.find((s) => s.id === prev.id) || data[0] : data[0]));
+    }
   };
 
   useEffect(() => {
@@ -46,16 +50,16 @@ export function SalesHistoryPage({
   const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
-    <>
-      <div className="card" style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
-        <div className="page-header">
-          <h3 className="page-title" style={{ fontSize: "1.12rem" }}>{t.recentSales}</h3>
-          <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
+    <div className="workspace-split">
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", minHeight: 0 }}>
+        <div className="page-header" style={{ marginBottom: 0 }}>
+          <h3 className="page-title">{t.recentSales}</h3>
+          <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
-              <Search size={15} color="var(--ink-muted)" />
+              <Search size={14} color="var(--ink-muted)" />
               <input
                 className="input"
-                style={{ width: 195 }}
+                style={{ width: 175 }}
                 placeholder="Receipt # / Cashier..."
                 value={search}
                 onChange={(e) => {
@@ -64,7 +68,7 @@ export function SalesHistoryPage({
                 }}
               />
             </div>
-            <div style={{ width: 155 }}>
+            <div style={{ width: 145 }}>
               <CustomSelect
                 value={methodFilter}
                 onChange={(v) => {
@@ -79,7 +83,7 @@ export function SalesHistoryPage({
                 ]}
               />
             </div>
-            <div style={{ width: 145 }}>
+            <div style={{ width: 135 }}>
               <CustomSelect
                 value={statusFilter}
                 onChange={(v) => {
@@ -96,45 +100,101 @@ export function SalesHistoryPage({
           </div>
         </div>
 
-        <div style={{ overflow: "auto", flex: 1 }}>
-          <table className="table">
-            <thead>
-              <tr><th>Receipt #</th><th>Date</th><th>Cashier</th><th>Method</th><th>Items</th><th>Total (ETB)</th><th>{t.status}</th><th>Action</th></tr>
-            </thead>
-            <tbody>
-              {paged.map((s) => (
-                <tr key={s.id}>
-                  <td>{s.receipt_no}</td>
-                  <td>{new Date(s.created_at).toLocaleString()}</td>
-                  <td>{s.cashier_name}</td>
-                  <td style={{ textTransform: "capitalize" }}>{s.payment_method.replace("_", " ")}</td>
-                  <td>{s.items.reduce((a, b) => a + b.quantity, 0)}</td>
-                  <td><strong>{s.total_amount.toFixed(2)}</strong></td>
-                  <td><span className={`badge ${s.status === "voided" ? "badge-ink" : "badge-accent"}`}>{s.status}</span></td>
-                  <td style={{ display: "flex", gap: "0.4rem" }}>
-                    <button className="btn btn-secondary" onClick={() => setSelectedSale(s)}>Receipt</button>
-                    {isOwner && s.status === "completed" && (
-                      <button
-                        className="btn btn-secondary"
-                        onClick={async () => {
-                          await api.voidSale(s.id);
-                          await load();
-                          await onVoided();
-                        }}
-                      >
-                        {t.voidSale}
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <PillTable
+          data={paged}
+          getRowKey={(s) => s.id}
+          selectedKey={selectedSale?.id}
+          onRowClick={setSelectedSale}
+          columns={[
+            {
+              key: "receipt",
+              header: "Receipt #",
+              width: "1.2fr",
+              render: (s) => (
+                <>
+                  <strong>{s.receipt_no}</strong>
+                  <div className="muted-sub">{new Date(s.created_at).toLocaleDateString()}</div>
+                </>
+              ),
+            },
+            {
+              key: "cashier",
+              header: "Cashier",
+              width: "1.3fr",
+              render: (s) => (
+                <>
+                  <span>{s.cashier_name}</span>
+                  <div className="muted-sub" style={{ textTransform: "capitalize" }}>{s.payment_method.replace("_", " ")}</div>
+                </>
+              ),
+            },
+            { key: "items", header: "Items", width: "0.7fr", render: (s) => <span>{s.items.reduce((a, b) => a + b.quantity, 0)}</span> },
+            { key: "total", header: "Total", width: "1fr", render: (s) => <strong>{s.total_amount.toFixed(2)} ETB</strong> },
+            {
+              key: "status",
+              header: t.status,
+              width: "0.9fr",
+              render: (s) => <span className={`badge ${s.status === "voided" ? "badge-ink" : "badge-accent"}`}>{s.status}</span>,
+            },
+          ]}
+        />
+
         <Pagination page={page} totalItems={filtered.length} pageSize={PAGE_SIZE} onPageChange={setPage} />
       </div>
 
-      {selectedSale && <ReceiptModal sale={selectedSale} onClose={() => setSelectedSale(null)} />}
-    </>
+      <aside className="inspector-panel">
+        <div>
+          <h4 style={{ margin: "0 0 0.75rem", fontSize: "0.95rem" }}>Order Details</h4>
+          {selectedSale ? (
+            <div style={{ display: "grid", gap: "0.75rem" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem" }}>
+                {selectedSale.items.slice(0, 2).map((it) => (
+                  <div key={it.id} style={{ background: "var(--canvas)", borderRadius: "12px", padding: "0.6rem", textAlign: "center" }}>
+                    <img
+                      src={`/products/sku-${String(it.product_id).padStart(3, "0")}.svg`}
+                      alt={it.product_name_en}
+                      style={{ width: "60px", height: "52px", objectFit: "contain" }}
+                    />
+                    <div style={{ fontSize: "0.74rem", fontWeight: 600, marginTop: "0.25rem" }}>
+                      {lang === "am" ? it.product_name_am : it.product_name_en}
+                    </div>
+                    <div className="muted-sub">× {it.quantity}</div>
+                  </div>
+                ))}
+              </div>
+              <div style={{ display: "grid", gap: "0.4rem", fontSize: "0.82rem", borderTop: "1px solid var(--ink-subtle)", paddingTop: "0.65rem" }}>
+                <div style={{ display: "flex", justifyContent: "space-between" }}><span className="muted-sub">Receipt #</span><strong>{selectedSale.receipt_no}</strong></div>
+                <div style={{ display: "flex", justifyContent: "space-between" }}><span className="muted-sub">Payment</span><strong style={{ textTransform: "uppercase" }}>{selectedSale.payment_method}</strong></div>
+                <div style={{ display: "flex", justifyContent: "space-between" }}><span className="muted-sub">Discount</span><span>{selectedSale.discount.toFixed(2)} ETB</span></div>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.95rem" }}><span className="muted-sub">Total Paid</span><strong style={{ color: "var(--rose)" }}>{selectedSale.total_amount.toFixed(2)} ETB</strong></div>
+              </div>
+            </div>
+          ) : (
+            <p className="muted-sub">Select a receipt row to inspect.</p>
+          )}
+        </div>
+
+        {selectedSale && (
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+            <button type="button" className="btn btn-primary" onClick={() => globalThis.print()}>
+              <Printer size={15} /> Print Receipt
+            </button>
+            {isOwner && selectedSale.status === "completed" && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={async () => {
+                  await api.voidSale(selectedSale.id);
+                  await load();
+                  await onVoided();
+                }}
+              >
+                {t.voidSale}
+              </button>
+            )}
+          </div>
+        )}
+      </aside>
+    </div>
   );
 }

@@ -1,9 +1,12 @@
+import os
+import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import List, Optional
-from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
@@ -55,6 +58,10 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+UPLOADS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "uploads")
+os.makedirs(UPLOADS_DIR, exist_ok=True)
+app.mount("/api/uploads", StaticFiles(directory=UPLOADS_DIR), name="uploads")
 
 
 def log_audit(db: Session, user_id: int, action: str, entity_type: str, entity_id: Optional[int], details: str = "") -> None:
@@ -230,6 +237,24 @@ def list_products(
         query = query.filter(Product.stock_qty <= Product.min_stock_threshold)
     products = query.order_by(Product.id).all()
     return [serialize_product(p, current_user.role) for p in products]
+
+
+@app.post("/api/products/upload-image")
+async def upload_product_image(
+    file: UploadFile = File(...),
+    _: User = Depends(require_roles("owner", "inventory_manager")),
+):
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in {".png", ".jpg", ".jpeg", ".webp", ".svg"}:
+        raise HTTPException(status_code=400, detail="Only PNG, JPG, WEBP, or SVG images are allowed")
+    filename = f"{uuid.uuid4().hex}{ext}"
+    dest_path = os.path.join(UPLOADS_DIR, filename)
+    content = await file.read()
+    if len(content) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Image size must be under 5 MB")
+    with open(dest_path, "wb") as f:
+        f.write(content)
+    return {"image_url": f"/api/uploads/{filename}"}
 
 
 @app.post("/api/products", response_model=ProductOut, status_code=status.HTTP_201_CREATED)

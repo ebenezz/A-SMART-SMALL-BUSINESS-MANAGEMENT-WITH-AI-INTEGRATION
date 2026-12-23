@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, AlertCircle } from "lucide-react";
+import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, AlertCircle, Upload } from "lucide-react";
 
 export interface SelectOption {
   value: string;
@@ -241,5 +241,77 @@ export function CustomCheckbox({
       <span className="custom-checkbox-box">{checked && <Check size={12} />}</span>
       <span>{label}</span>
     </button>
+  );
+}
+
+export function ImageUploader({
+  label,
+  value,
+  onUpload,
+}: {
+  label: string;
+  value: string;
+  onUpload: (file: File) => Promise<void>;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [err, setErr] = useState("");
+
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErr("");
+    setUploading(true);
+    try {
+      await onUpload(file);
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : "Upload failed");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div className="field-group">
+      <span className="field-label">{label}</span>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: "0.75rem",
+          padding: "0.55rem 0.75rem",
+          border: "1px dashed var(--sage)",
+          borderRadius: "10px",
+          background: "var(--canvas)",
+        }}
+      >
+        <img
+          src={value || "/products/default.svg"}
+          alt="Product preview"
+          style={{ width: 46, height: 42, objectFit: "contain", borderRadius: 8, background: "var(--surface)" }}
+        />
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/svg+xml"
+          style={{ display: "none" }}
+          onChange={handleFile}
+        />
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={uploading}
+          onClick={() => inputRef.current?.click()}
+          style={{ padding: "0.4rem 0.75rem", fontSize: "0.8rem" }}
+        >
+          <Upload size={14} /> {uploading ? "Uploading..." : "Upload Image"}
+        </button>
+      </div>
+      {err && (
+        <span className="field-error">
+          <AlertCircle size={12} /> {err}
+        </span>
+      )}
+    </div>
   );
 }

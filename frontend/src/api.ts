@@ -86,6 +86,22 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  uploadProductImage: async (file: File): Promise<string> => {
+    const token = getStoredToken();
+    const body = new FormData();
+    body.append("file", file);
+    const res = await fetch("/api/products/upload-image", {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(err.detail || "Upload failed");
+    }
+    const data = (await res.json()) as { image_url: string };
+    return data.image_url;
+  },
   updateProduct: (
     productId: number,
     payload: {

@@ -3,11 +3,12 @@ import { Plus, Search } from "lucide-react";
 import { api } from "../api";
 import { CustomSelect } from "../components/CustomUI";
 import { Pagination } from "../components/Pagination";
+import { PillTable } from "../components/PillTable";
 import { AddExpenseModal } from "../components/modals/AddExpenseModal";
 import { translations, type Lang } from "../i18n";
 import type { Expense } from "../types";
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 7;
 
 export function ExpensesPage({ lang }: { lang: Lang }) {
   const t = translations[lang];
@@ -15,6 +16,7 @@ export function ExpensesPage({ lang }: { lang: Lang }) {
   const [search, setSearch] = useState("");
   const [catFilter, setCatFilter] = useState("all");
   const [page, setPage] = useState(1);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [showModal, setShowModal] = useState(false);
 
   const load = async () => {
@@ -36,9 +38,9 @@ export function ExpensesPage({ lang }: { lang: Lang }) {
 
   return (
     <>
-      <div className="card" style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
-        <div className="page-header">
-          <h3 className="page-title" style={{ fontSize: "1.12rem" }}>{t.expensesTab}</h3>
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", flex: 1, minHeight: 0 }}>
+        <div className="page-header" style={{ marginBottom: 0 }}>
+          <h3 className="page-title">{t.expensesTab}</h3>
           <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
               <Search size={15} color="var(--ink-muted)" />
@@ -76,23 +78,24 @@ export function ExpensesPage({ lang }: { lang: Lang }) {
           </div>
         </div>
 
-        <div style={{ overflow: "auto", flex: 1 }}>
-          <table className="table">
-            <thead>
-              <tr><th>Date</th><th>Category</th><th>Description</th><th>Amount</th></tr>
-            </thead>
-            <tbody>
-              {paged.map((ex) => (
-                <tr key={ex.id}>
-                  <td>{new Date(ex.expense_date).toLocaleDateString()}</td>
-                  <td style={{ textTransform: "capitalize" }}>{ex.category}</td>
-                  <td>{ex.description}</td>
-                  <td><strong>{ex.amount.toFixed(2)} ETB</strong></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <PillTable
+          data={paged}
+          getRowKey={(ex) => ex.id}
+          selectedKey={selectedId}
+          onRowClick={(ex) => setSelectedId(ex.id)}
+          columns={[
+            { key: "date", header: "Date", width: "1fr", render: (ex) => <span>{new Date(ex.expense_date).toLocaleDateString()}</span> },
+            {
+              key: "cat",
+              header: "Category",
+              width: "1fr",
+              render: (ex) => <span className="badge badge-accent" style={{ textTransform: "capitalize" }}>{ex.category}</span>,
+            },
+            { key: "desc", header: "Description", width: "2fr", render: (ex) => <strong>{ex.description}</strong> },
+            { key: "amt", header: "Amount", width: "1fr", render: (ex) => <strong>{ex.amount.toFixed(2)} ETB</strong> },
+          ]}
+        />
+
         <Pagination page={page} totalItems={filtered.length} pageSize={PAGE_SIZE} onPageChange={setPage} />
       </div>
 
