@@ -3,7 +3,7 @@ import os
 import sys
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import joblib
 import numpy as np
@@ -19,71 +19,33 @@ if ROOT_DIR not in sys.path:
 from ml.features import build_feature_vector
 from ml.train import MODEL_PATH, train_and_save
 
-
-def load_or_train_model():
-    """Load the trained .joblib RandomForest bundle, or train it if missing."""
-    if not os.path.exists(MODEL_PATH):
-        train_and_save(db_path=DB_PATH)
-    return joblib.load(MODEL_PATH)
+_cached_bundle: Optional[Dict[str, Any]] = None
+_cached_forecast: Optional[Dict[str, Any]] = None
 
 
-def retrain_demand_model() -> Dict:
-    """Retrain the RandomForestRegressor on current database history and return metrics."""
-    return train_and_save(db_path=DB_PATH)
+def invalidate_forecast_cache() -> None:
+    """Clear cached weekly forecast so next read recomputes from fresh sales/stock."""
+    global _cached_forecast
+    _cached_forecast = None
 
 
-def _backtest_product(
-    rf_model,
-    prod: Product,
-    all_dates: List[date],
-    history_values: List[float],
-    non_zero_days: int,
-) -> Tuple[float, float]:
-    """Evaluate MAE and MAPE over the last 7 historical days for a single product."""
-    if non_zero_days < 3 or len(history_values) < 21:
-        return 0.0, 0.0
-
-    bt_errors = []
-    bt_actuals = []
-    for offset in range(7, 0, -1):
-        idx = len(all_dates) - offset
-        feats = build_feature_vector(prod.id, prod.selling_price, all_dates[idx], history_values[:idx])
-        pred = max(0.0, float(rf_model.predict(np.array([feats], dtype=float))[0]))
-        actual = history_values[idx]
-        bt_errors.append(abs(actual - pred))
-        bt_actuals.append(actual)
-
-    mae = round(sum(bt_errors) / 7.0, 2)
-    total_act = sum(bt_actuals)
-    mape = round((sum(bt_errors) / total_act) * 100.0, 1) if total_act > 0 else 0.0
-    return mae, mape
+def load_or_train_model() -> Dict[str, Any]:
+    """Load the trained .joblib RandomForest bundle once and cache it in memory."""
+    global _cached_bundle
+    if _cached_bundle is None:
+        if not os.path.exists(MODEL_PATH):
+            train_and_save(db_path=DB_PATH)
+        _cached_bundle = joblib.load(MODEL_PATH)
+    return _cached_bundle
 
 
-def _forecast_product_7_days(
-    rf_model,
-    prod: Product,
-    today: date,
-    history_values: List[float],
-    non_zero_days: int,
-) -> Tuple[List[Dict], str]:
-    """Predict next 7 days using RandomForestRegressor or cold-start moving average."""
-    if non_zero_days < 3:
-        avg = sum(history_values[-7:]) / 7.0
-        preds = [
-            {"date": (today + timedelta(days=i)).isoformat(), "predicted": round(avg, 2)}
-            for i in range(1, 8)
-        ]
-        return preds, "cold_start_ma"
-
-    preds = []
-    rolling_hist = list(history_values)
-    for i in range(1, 8):
-        target_d = today + timedelta(days=i)
-        feats = build_feature_vector(prod.id, prod.selling_price, target_d, rolling_hist)
-        pred = max(0.0, float(rf_model.predict(np.array([feats], dtype=float))[0]))
-        preds.append({"date": target_d.isoformat(), "predicted": round(pred, 2)})
-        rolling_hist.append(pred)
-    return preds, "random_forest_ml"
+def retrain_demand_model() -> Dict[str, Any]:
+    """Retrain the RandomForestRegressor on current database history and refresh caches."""
+    global _cached_bundle, _cached_forecast
+    metrics = train_and_save(db_path=DB_PATH)
+    _cached_bundle = joblib.load(MODEL_PATH)
+    _cached_forecast = None
+    return metrics
 
 
 def _classify_urgency(current_stock: int, predicted_weekly: int, suggested_reorder: int) -> str:
@@ -94,12 +56,83 @@ def _classify_urgency(current_stock: int, predicted_weekly: int, suggested_reord
     return "ok"
 
 
-def generate_weekly_forecasts(db: Session, history_days: int = 60) -> Dict:
+def _run_batched_backtest(
+    rf_model: Any,
+    products: List[Product],
+    all_dates: List[date],
+    prod_histories: Dict[int, List[float]],
+    prod_non_zero: Dict[int, int],
+) -> Tuple[Dict[int, List[float]], Dict[int, List[float]]]:
+    bt_features: List[List[float]] = []
+    bt_meta: List[Tuple[int, float]] = []
+
+    for prod in products:
+        hist = prod_histories[prod.id]
+        if prod_non_zero[prod.id] >= 3 and len(hist) >= 21:
+            for offset in range(7, 0, -1):
+                idx = len(all_dates) - offset
+                bt_features.append(build_feature_vector(prod.id, prod.selling_price, all_dates[idx], hist[:idx]))
+                bt_meta.append((prod.id, hist[idx]))
+
+    errors_by_prod: Dict[int, List[float]] = defaultdict(list)
+    actuals_by_prod: Dict[int, List[float]] = defaultdict(list)
+    if bt_features:
+        bt_preds = rf_model.predict(np.array(bt_features, dtype=float))
+        for (pid, actual), pred in zip(bt_meta, bt_preds):
+            errors_by_prod[pid].append(abs(actual - max(0.0, float(pred))))
+            actuals_by_prod[pid].append(actual)
+
+    return errors_by_prod, actuals_by_prod
+
+
+def _run_batched_7d_forecast(
+    rf_model: Any,
+    products: List[Product],
+    today: date,
+    prod_histories: Dict[int, List[float]],
+    prod_non_zero: Dict[int, int],
+) -> Dict[int, List[Dict[str, Any]]]:
+    ml_prods = [p for p in products if prod_non_zero[p.id] >= 3]
+    rolling_map: Dict[int, List[float]] = {p.id: list(prod_histories[p.id]) for p in ml_prods}
+    preds_by_prod: Dict[int, List[Dict[str, Any]]] = defaultdict(list)
+
+    if not ml_prods:
+        return preds_by_prod
+
+    for step in range(1, 8):
+        target_d = today + timedelta(days=step)
+        step_feats = [
+            build_feature_vector(p.id, p.selling_price, target_d, rolling_map[p.id])
+            for p in ml_prods
+        ]
+        step_preds = rf_model.predict(np.array(step_feats, dtype=float))
+        for p, raw_pred in zip(ml_prods, step_preds):
+            pred = max(0.0, float(raw_pred))
+            preds_by_prod[p.id].append({"date": target_d.isoformat(), "predicted": round(pred, 2)})
+            rolling_map[p.id].append(pred)
+
+    return preds_by_prod
+
+
+def _compute_error_metrics(errs: List[float], acts: List[float]) -> Tuple[float, float]:
+    if not errs:
+        return 0.0, 0.0
+    mae = round(sum(errs) / len(errs), 2)
+    total_act = sum(acts)
+    mape = round((sum(errs) / total_act) * 100.0, 1) if total_act > 0 else 0.0
+    return mae, mape
+
+
+def generate_weekly_forecasts(db: Session, history_days: int = 60) -> Dict[str, Any]:
     """
-    Predict next 7 days' demand per product using the trained RandomForestRegressor
-    artifact (`ml/artifacts/demand_model.joblib`), with a Moving Average fallback
-    for brand-new cold-start products (< 3 non-zero sale days).
+    Predict next 7 days' demand per product using batched RandomForestRegressor
+    inference (8 batched calls total), with an in-memory cache invalidated on
+    new sales, voids, stock-in, or retrain.
     """
+    global _cached_forecast
+    if _cached_forecast is not None:
+        return _cached_forecast
+
     bundle = load_or_train_model()
     rf_model = bundle["model"]
     model_metrics = bundle["metrics"]
@@ -123,31 +156,40 @@ def generate_weekly_forecasts(db: Session, history_days: int = 60) -> Dict:
             daily_qty[it.product_id][s_date] += it.quantity
 
     all_dates = [start_date + timedelta(days=i) for i in range(history_days)]
+    prod_histories = {p.id: [float(daily_qty[p.id].get(d, 0.0)) for d in all_dates] for p in products}
+    prod_non_zero = {p.id: sum(1 for v in prod_histories[p.id] if v > 0) for p in products}
+
+    bt_errors, bt_actuals = _run_batched_backtest(rf_model, products, all_dates, prod_histories, prod_non_zero)
+    ml_preds = _run_batched_7d_forecast(rf_model, products, today, prod_histories, prod_non_zero)
+
     items_out: List[Dict[str, Any]] = []
     mae_list: List[float] = []
     mape_list: List[float] = []
 
     for prod in products:
-        prod_map = daily_qty[prod.id]
-        history_values = [float(prod_map.get(d, 0.0)) for d in all_dates]
-        non_zero_days = sum(1 for v in history_values if v > 0)
+        hist = prod_histories[prod.id]
+        if prod_non_zero[prod.id] < 3:
+            method = "cold_start_ma"
+            avg = sum(hist[-7:]) / 7.0
+            forecast_7: List[Dict[str, Any]] = [
+                {"date": (today + timedelta(days=i)).isoformat(), "predicted": round(avg, 2)}
+                for i in range(1, 8)
+            ]
+        else:
+            method = "random_forest_ml"
+            forecast_7 = ml_preds[prod.id]
 
-        mae, mape = _backtest_product(rf_model, prod, all_dates, history_values, non_zero_days)
+        mae, mape = _compute_error_metrics(bt_errors.get(prod.id, []), bt_actuals.get(prod.id, []))
         mae_list.append(mae)
         if mape > 0:
             mape_list.append(mape)
 
-        forecast_7, method = _forecast_product_7_days(rf_model, prod, today, history_values, non_zero_days)
-        predicted_weekly = math.ceil(sum(d["predicted"] for d in forecast_7))
+        predicted_weekly = math.ceil(sum(float(d["predicted"]) for d in forecast_7))
         safety_stock = max(prod.min_stock_threshold, math.ceil(predicted_weekly * 0.25))
         suggested_reorder = max(0, predicted_weekly + safety_stock - prod.stock_qty)
         urgency = _classify_urgency(prod.stock_qty, predicted_weekly, suggested_reorder)
 
-        recent_14 = [
-            {"date": d.isoformat(), "actual": int(v)}
-            for d, v in zip(all_dates[-14:], history_values[-14:])
-        ]
-
+        recent_14 = [{"date": d.isoformat(), "actual": int(v)} for d, v in zip(all_dates[-14:], hist[-14:])]
         items_out.append(
             {
                 "product_id": prod.id,
@@ -170,13 +212,9 @@ def generate_weekly_forecasts(db: Session, history_days: int = 60) -> Dict:
         )
 
     urgency_rank = {"reorder_now": 0, "watch": 1, "ok": 2}
+    items_out.sort(key=lambda item: (urgency_rank[str(item["urgency"])], -int(item["suggested_reorder_qty"])))
 
-    def _sort_key(item: Dict[str, Any]) -> Tuple[int, int]:
-        return (urgency_rank[str(item["urgency"])], -int(item["suggested_reorder_qty"]))
-
-    items_out.sort(key=_sort_key)
-
-    return {
+    _cached_forecast = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "model_info": model_metrics,
         "summary": {
@@ -188,3 +226,4 @@ def generate_weekly_forecasts(db: Session, history_days: int = 60) -> Dict:
         },
         "forecasts": items_out,
     }
+    return _cached_forecast

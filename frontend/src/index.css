@@ -427,14 +427,37 @@ input {
 .pill-table-scroll {
   width: 100%;
   max-width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
+  min-width: 0;
+}
+
+.pill-cell {
+  min-width: 0;
+  word-break: break-word;
 }
 
 @media (max-width: 768px) {
-  .pill-header,
+  .pill-header {
+    display: none;
+  }
   .pill-row {
-    min-width: 620px;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 0.6rem 0.75rem;
+    padding: 0.9rem 1rem;
+    min-width: 0;
+    width: 100%;
+  }
+  .pill-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+  .pill-cell::before {
+    content: attr(data-label);
+    font-size: 0.66rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    opacity: 0.65;
   }
   .top-utility-bar {
     flex-direction: column;

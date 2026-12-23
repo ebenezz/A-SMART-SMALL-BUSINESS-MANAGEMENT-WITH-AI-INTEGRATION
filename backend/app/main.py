@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session, joinedload
 from .auth import create_access_token, get_current_user, hash_password, require_roles, verify_password
 from .database import DB_PATH, get_db
 from .finance import compute_pnl, export_pnl_csv, export_pnl_pdf
-from .forecasting import generate_weekly_forecasts, retrain_demand_model
+from .forecasting import generate_weekly_forecasts, invalidate_forecast_cache, retrain_demand_model
 from .models import AuditLog, BusinessSettings, Expense, PasswordResetCode, Product, Sale, SaleItem, StockPurchase, Supplier, User
 from .schemas import (
     AuditLogOut,
@@ -328,7 +328,7 @@ def list_products(
 
 
 @app.post("/api/products/upload-image")
-async def upload_product_image(
+def upload_product_image(
     file: UploadFile = File(...),
     _: User = Depends(require_roles("owner", "inventory_manager")),
 ):
@@ -337,7 +337,7 @@ async def upload_product_image(
         raise HTTPException(status_code=400, detail="Only PNG, JPG, WEBP, or SVG images are allowed")
     filename = f"{uuid.uuid4().hex}{ext}"
     dest_path = os.path.join(UPLOADS_DIR, filename)
-    content = await file.read()
+    content = file.file.read()
     if len(content) > 5 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Image size must be under 5 MB")
     with open(dest_path, "wb") as f:
@@ -359,6 +359,7 @@ def create_product(
     log_audit(db, current_user.id, "CREATE_PRODUCT", "product", prod.id, f"Added {prod.sku} ({prod.name_en})")
     db.commit()
     db.refresh(prod)
+    invalidate_forecast_cache()
     return serialize_product(prod, current_user.role)
 
 
@@ -378,6 +379,7 @@ def update_product(
     log_audit(db, current_user.id, "UPDATE_PRODUCT", "product", prod.id, f"Updated fields: {list(updates.keys())}")
     db.commit()
     db.refresh(prod)
+    invalidate_forecast_cache()
     return serialize_product(prod, current_user.role)
 
 
@@ -417,6 +419,7 @@ def stock_in(
     )
     db.commit()
     db.refresh(purchase)
+    invalidate_forecast_cache()
     return purchase
 
 
@@ -483,6 +486,7 @@ def create_sale(
     db.flush()
     log_audit(db, current_user.id, "CREATE_SALE", "sale", sale.id, f"{sale.receipt_no} total={sale.total_amount}")
     db.commit()
+    invalidate_forecast_cache()
 
     sale = (
         db.query(Sale)
@@ -562,6 +566,7 @@ def void_sale(
     log_audit(db, current_user.id, "VOID_SALE", "sale", sale.id, f"Voided {sale.receipt_no}")
     db.commit()
     db.refresh(sale)
+    invalidate_forecast_cache()
     return serialize_sale(sale)
 
 

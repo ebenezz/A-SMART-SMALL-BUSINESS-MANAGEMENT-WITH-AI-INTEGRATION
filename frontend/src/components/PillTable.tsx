@@ -49,7 +49,9 @@ export function PillTable<T>({
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
               >
                 {columns.map((col) => (
-                  <div key={col.key}>{col.render(row, idx)}</div>
+                  <div key={col.key} className="pill-cell" data-label={col.header}>
+                    {col.render(row, idx)}
+                  </div>
                 ))}
               </div>
             );
