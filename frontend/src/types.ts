@@ -159,3 +159,20 @@ export interface OwnerOverview {
     revenue: number;
   }[];
 }
+
+export interface NotificationItem {
+  id: string;
+  type: "low_stock" | "ai_reorder";
+  title: string;
+  message: string;
+  target_tab: string;
+}
+
+export interface BusinessSettings {
+  shop_name: string;
+  phone: string;
+  address: string;
+  currency: string;
+  default_safety_pct: number;
+  auto_lock_minutes: number;
+}

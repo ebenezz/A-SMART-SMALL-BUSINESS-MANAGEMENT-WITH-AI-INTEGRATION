@@ -1,7 +1,9 @@
 import type {
   AuditLog,
+  BusinessSettings,
   Expense,
   ForecastResponse,
+  NotificationItem,
   OwnerOverview,
   PnLReport,
   Product,
@@ -160,4 +162,26 @@ export const api = {
     request<User>(`/api/users/${userId}/toggle-active`, { method: "PATCH" }),
   getAuditLogs: (limit = 40) => request<AuditLog[]>(`/api/audit-logs?limit=${limit}`),
   getOverview: () => request<OwnerOverview>("/api/dashboard/overview"),
+  updateProfile: (full_name: string) =>
+    request<User>("/api/auth/profile", { method: "PATCH", body: JSON.stringify({ full_name }) }),
+  changePassword: (current_password: string, new_password: string) =>
+    request<{ status: string }>("/api/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify({ current_password, new_password }),
+    }),
+  forgotPassword: (username: string) =>
+    request<{ status: string; demo_code: string; expires_in_minutes: number }>("/api/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ username }),
+    }),
+  resetPassword: (username: string, code: string, new_password: string) =>
+    request<{ status: string }>("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ username, code, new_password }),
+    }),
+  getNotifications: () =>
+    request<{ unread_count: number; notifications: NotificationItem[] }>("/api/notifications"),
+  getSettings: () => request<BusinessSettings>("/api/settings"),
+  updateSettings: (payload: Partial<BusinessSettings>) =>
+    request<BusinessSettings>("/api/settings", { method: "PATCH", body: JSON.stringify(payload) }),
 };

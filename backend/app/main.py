@@ -1,7 +1,8 @@
 import os
+import random
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,18 +12,24 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from .auth import create_access_token, get_current_user, hash_password, require_roles, verify_password
-from .database import get_db
+from .database import DB_PATH, get_db
 from .finance import compute_pnl, export_pnl_csv, export_pnl_pdf
 from .forecasting import generate_weekly_forecasts, retrain_demand_model
-from .models import AuditLog, Expense, Product, Sale, SaleItem, StockPurchase, Supplier, User
+from .models import AuditLog, BusinessSettings, Expense, PasswordResetCode, Product, Sale, SaleItem, StockPurchase, Supplier, User
 from .schemas import (
     AuditLogOut,
+    BusinessSettingsOut,
+    BusinessSettingsUpdate,
+    ChangePasswordRequest,
     ExpenseCreate,
     ExpenseOut,
+    ForgotPasswordRequest,
     LoginRequest,
     ProductCreate,
     ProductOut,
     ProductUpdate,
+    ProfileUpdate,
+    ResetPasswordRequest,
     SaleCreate,
     SaleItemOut,
     SaleOut,
@@ -133,6 +140,77 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
 @app.get("/api/auth/me", response_model=UserOut)
 def get_me(current_user: User = Depends(get_current_user)):
     return current_user
+
+
+@app.patch("/api/auth/profile", response_model=UserOut)
+def update_profile(
+    payload: ProfileUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    current_user.full_name = payload.full_name.strip()
+    log_audit(db, current_user.id, "UPDATE_PROFILE", "user", current_user.id, f"Updated name to {current_user.full_name}")
+    db.commit()
+    db.refresh(current_user)
+    return current_user
+
+
+@app.post("/api/auth/change-password")
+def change_password(
+    payload: ChangePasswordRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if not verify_password(payload.current_password, current_user.password_hash):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    current_user.password_hash = hash_password(payload.new_password)
+    log_audit(db, current_user.id, "CHANGE_PASSWORD", "user", current_user.id, "Password updated")
+    db.commit()
+    return {"status": "password_updated"}
+
+
+@app.post("/api/auth/forgot-password")
+def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.username == payload.username.strip(), User.is_active.is_(True)).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Active user account not found")
+    code = f"{random.randint(100000, 999999)}"
+    reset = PasswordResetCode(
+        user_id=user.id,
+        code=code,
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=15),
+    )
+    db.add(reset)
+    log_audit(db, user.id, "FORGOT_PASSWORD", "user", user.id, "Generated recovery code")
+    db.commit()
+    return {"status": "code_generated", "demo_code": code, "expires_in_minutes": 15}
+
+
+@app.post("/api/auth/reset-password")
+def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.username == payload.username.strip(), User.is_active.is_(True)).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    reset = (
+        db.query(PasswordResetCode)
+        .filter(
+            PasswordResetCode.user_id == user.id,
+            PasswordResetCode.code == payload.code.strip(),
+            PasswordResetCode.used.is_(False),
+        )
+        .order_by(PasswordResetCode.created_at.desc())
+        .first()
+    )
+    if not reset:
+        raise HTTPException(status_code=400, detail="Invalid recovery code")
+    exp = reset.expires_at if reset.expires_at.tzinfo else reset.expires_at.replace(tzinfo=timezone.utc)
+    if exp < datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="Recovery code has expired")
+    user.password_hash = hash_password(payload.new_password)
+    reset.used = True
+    log_audit(db, user.id, "RESET_PASSWORD", "user", user.id, "Password reset via recovery code")
+    db.commit()
+    return {"status": "password_reset"}
 
 
 @app.get("/api/users", response_model=List[UserOut])
@@ -638,3 +716,94 @@ def get_owner_overview(
             for r in top_rows
         ],
     }
+
+
+# --- Notifications, Business Settings & Database Backup ---
+
+@app.get("/api/notifications")
+def get_notifications(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    items = []
+    low_stock = (
+        db.query(Product)
+        .filter(Product.is_active.is_(True), Product.stock_qty <= Product.min_stock_threshold)
+        .order_by(Product.stock_qty.asc())
+        .all()
+    )
+    for p in low_stock:
+        items.append(
+            {
+                "id": f"low-{p.id}",
+                "type": "low_stock",
+                "title": f"Low Stock: {p.name_en}",
+                "message": f"{p.stock_qty} {p.unit} remaining (min {p.min_stock_threshold})",
+                "target_tab": "inventory" if current_user.role != "cashier" else "pos",
+            }
+        )
+
+    if current_user.role in ("owner", "inventory_manager"):
+        fc = generate_weekly_forecasts(db)["forecasts"]
+        for f in fc:
+            if f["urgency"] == "reorder_now":
+                items.append(
+                    {
+                        "id": f"ai-{f['product_id']}",
+                        "type": "ai_reorder",
+                        "title": f"AI Reorder: {f['name_en']}",
+                        "message": f"Predicted 7d demand {f['predicted_weekly_demand']} {f['unit']} — order +{f['suggested_reorder_qty']}",
+                        "target_tab": "forecast",
+                    }
+                )
+    return {"unread_count": len(items), "notifications": items}
+
+
+@app.get("/api/settings", response_model=BusinessSettingsOut)
+def get_business_settings(
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    cfg = db.query(BusinessSettings).filter(BusinessSettings.id == 1).first()
+    if not cfg:
+        cfg = BusinessSettings(id=1)
+        db.add(cfg)
+        db.commit()
+        db.refresh(cfg)
+    return cfg
+
+
+@app.patch("/api/settings", response_model=BusinessSettingsOut)
+def update_business_settings(
+    payload: BusinessSettingsUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("owner")),
+):
+    cfg = db.query(BusinessSettings).filter(BusinessSettings.id == 1).first()
+    if not cfg:
+        cfg = BusinessSettings(id=1)
+        db.add(cfg)
+        db.flush()
+    updates = payload.model_dump(exclude_unset=True)
+    for k, v in updates.items():
+        setattr(cfg, k, v)
+    log_audit(db, current_user.id, "UPDATE_SETTINGS", "settings", 1, f"Updated: {list(updates.keys())}")
+    db.commit()
+    db.refresh(cfg)
+    return cfg
+
+
+@app.get("/api/admin/backup-db")
+def download_database_backup(
+    _: User = Depends(require_roles("owner")),
+):
+    if not os.path.exists(DB_PATH):
+        raise HTTPException(status_code=404, detail="Database file not found")
+    with open(DB_PATH, "rb") as f:
+        data = f.read()
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    return Response(
+        content=data,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="smart_business_backup_{stamp}.db"'},
+    )

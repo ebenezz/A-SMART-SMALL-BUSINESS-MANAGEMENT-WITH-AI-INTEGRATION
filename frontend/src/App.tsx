@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BarChart3,
+  Bell,
   BrainCircuit,
+  CheckCheck,
   History,
   Languages,
   LayoutDashboard,
@@ -9,12 +11,14 @@ import {
   Package,
   ReceiptText,
   Search,
+  Settings,
   ShieldCheck,
   ShoppingCart,
   Truck,
   Users,
 } from "lucide-react";
 import { api, getStoredToken, setStoredToken } from "./api";
+import { ProfileModal } from "./components/modals/ProfileModal";
 import { translations, type Lang } from "./i18n";
 import { AuditLogsPage } from "./pages/AuditLogsPage";
 import { ExpensesPage } from "./pages/ExpensesPage";
@@ -25,9 +29,10 @@ import { LoginPage } from "./pages/LoginPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PosPage } from "./pages/PosPage";
 import { SalesHistoryPage } from "./pages/SalesHistoryPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { SuppliersPage } from "./pages/SuppliersPage";
 import { TeamPage } from "./pages/TeamPage";
-import type { Product, User } from "./types";
+import type { BusinessSettings, NotificationItem, Product, User } from "./types";
 
 type Tab =
   | "overview"
@@ -39,7 +44,8 @@ type Tab =
   | "expenses"
   | "team"
   | "audit"
-  | "sales";
+  | "sales"
+  | "settings";
 
 function defaultTabForRole(role: User["role"]): Tab {
   if (role === "owner") return "overview";
@@ -68,6 +74,32 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [lowStockOnly, setLowStockOnly] = useState(false);
 
+  const [showProfile, setShowProfile] = useState(false);
+  const [showNotifs, setShowNotifs] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [readNotifIds, setReadNotifIds] = useState<string[]>([]);
+  const [settings, setSettings] = useState<BusinessSettings | null>(null);
+  const bellRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    try {
+      const raw = localStorage.getItem(`sbms_read_notifs_${user.id}`);
+      setReadNotifIds(raw ? (JSON.parse(raw) as string[]) : []);
+    } catch {
+      setReadNotifIds([]);
+    }
+  }, [user]);
+
+  const markRead = (ids: string[]) => {
+    if (!user) return;
+    setReadNotifIds((prev) => {
+      const next = Array.from(new Set([...prev, ...ids]));
+      localStorage.setItem(`sbms_read_notifs_${user.id}`, JSON.stringify(next));
+      return next;
+    });
+  };
+
   useEffect(() => {
     const token = getStoredToken();
     if (!token) {
@@ -88,9 +120,50 @@ export default function App() {
     setProducts(await api.getProducts(search, lowStockOnly));
   };
 
+  const loadNotifications = async () => {
+    const res = await api.getNotifications();
+    setNotifications(res.notifications);
+  };
+
   useEffect(() => {
-    if (user) loadProducts().catch(console.error);
+    if (user) {
+      loadProducts().catch(console.error);
+      loadNotifications().catch(console.error);
+      api.getSettings().then(setSettings).catch(console.error);
+    }
   }, [user, search, lowStockOnly]);
+
+  // Close notification popover on outside click
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (bellRef.current && !bellRef.current.contains(e.target as Node)) {
+        setShowNotifs(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
+  // Session auto-lock after inactivity
+  useEffect(() => {
+    const mins = settings?.auto_lock_minutes ?? 0;
+    if (!user || mins <= 0) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const resetTimer = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        setStoredToken(null);
+        setUser(null);
+      }, mins * 60 * 1000);
+    };
+    resetTimer();
+    const events = ["mousemove", "keydown", "click"] as const;
+    events.forEach((ev) => globalThis.addEventListener(ev, resetTimer));
+    return () => {
+      clearTimeout(timer);
+      events.forEach((ev) => globalThis.removeEventListener(ev, resetTimer));
+    };
+  }, [user, settings?.auto_lock_minutes]);
 
   if (authLoading) return <div className="main-area">Loading...</div>;
   if (!user) {
@@ -108,6 +181,7 @@ export default function App() {
 
   const canManageInventory = user.role === "owner" || user.role === "inventory_manager";
   const isOwner = user.role === "owner";
+  const unreadCount = notifications.filter((n) => !readNotifIds.includes(n.id)).length;
   const nowLabel = new Date().toLocaleString("en-US", {
     hour: "2-digit",
     minute: "2-digit",
@@ -120,12 +194,18 @@ export default function App() {
   return (
     <div className="app-shell">
       <div className="rail-wrap">
-        <div className="rail-brand">{lang === "am" ? "ብልጥ ንግድ" : "SMARTBIZ"}</div>
+        <div className="rail-brand">{settings?.shop_name ? settings.shop_name.slice(0, 10).toUpperCase() : "SMARTBIZ"}</div>
         <aside className="sidebar">
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "1rem", width: "100%" }}>
-            <div className="avatar-circle" title={`${user.full_name} (${user.role})`}>
+            <button
+              type="button"
+              className="avatar-circle"
+              style={{ cursor: "pointer" }}
+              title={`${user.full_name} — ${t.profileTitle}`}
+              onClick={() => setShowProfile(true)}
+            >
               {getInitials(user.full_name)}
-            </div>
+            </button>
 
             <nav className="nav-list">
               {isOwner && (
@@ -184,6 +264,12 @@ export default function App() {
                   <span>Audit</span>
                 </button>
               )}
+              {isOwner && (
+                <button className={`nav-item ${tab === "settings" ? "active" : ""}`} onClick={() => setTab("settings")}>
+                  <Settings size={18} />
+                  <span>{t.settingsTab}</span>
+                </button>
+              )}
             </nav>
           </div>
 
@@ -210,9 +296,81 @@ export default function App() {
               <Search size={15} />
             </button>
           </div>
-          <div className="date-pill">
-            <span>{nowLabel}</span>
-            <span className="badge badge-accent">{user.role.replace("_", " ")}</span>
+
+          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+            <div ref={bellRef} style={{ position: "relative" }}>
+              <button
+                type="button"
+                className="date-pill"
+                style={{ cursor: "pointer", border: "none", padding: "0.58rem 0.8rem" }}
+                onClick={() => setShowNotifs((p) => !p)}
+                title={t.notifications}
+              >
+                <Bell size={16} />
+                {unreadCount > 0 && (
+                  <span className="badge badge-ink" style={{ padding: "0.1rem 0.45rem" }}>
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+              {showNotifs && (
+                <div className="custom-popover" style={{ left: "auto", right: 0, width: 330, maxHeight: 370, overflowY: "auto", padding: "0.7rem" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.55rem", padding: "0 0.25rem" }}>
+                    <span style={{ fontWeight: 700, fontSize: "0.85rem" }}>
+                      {t.notifications} ({unreadCount})
+                    </span>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        className="show-pass-btn"
+                        style={{ display: "inline-flex", alignItems: "center", gap: "0.25rem", color: "var(--rose)" }}
+                        onClick={() => markRead(notifications.map((n) => n.id))}
+                      >
+                        <CheckCheck size={13} /> Mark all as read
+                      </button>
+                    )}
+                  </div>
+                  {notifications.length === 0 ? (
+                    <div className="muted-sub" style={{ padding: "0.5rem" }}>All caught up!</div>
+                  ) : (
+                    <div style={{ display: "grid", gap: "0.4rem" }}>
+                      {notifications.map((n) => {
+                        const isRead = readNotifIds.includes(n.id);
+                        return (
+                          <button
+                            key={n.id}
+                            type="button"
+                            className="custom-select-option"
+                            style={{
+                              flexDirection: "column",
+                              alignItems: "flex-start",
+                              gap: "0.15rem",
+                              background: isRead ? "var(--surface)" : "var(--canvas)",
+                              opacity: isRead ? 0.65 : 1,
+                            }}
+                            onClick={() => {
+                              markRead([n.id]);
+                              setTab(n.target_tab as Tab);
+                              setShowNotifs(false);
+                            }}
+                          >
+                            <strong style={{ fontSize: "0.8rem", color: n.type === "ai_reorder" ? "var(--rose)" : "var(--ink)" }}>
+                              {n.title}
+                            </strong>
+                            <span className="muted-sub">{n.message}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="date-pill">
+              <span>{nowLabel}</span>
+              <span className="badge badge-accent">{user.role.replace("_", " ")}</span>
+            </div>
           </div>
         </div>
 
@@ -225,7 +383,10 @@ export default function App() {
             products={products}
             search={search}
             onSearchChange={setSearch}
-            onSaleComplete={loadProducts}
+            onSaleComplete={async () => {
+              await loadProducts();
+              await loadNotifications();
+            }}
           />
         )}
         {tab === "sales" && (
@@ -239,18 +400,37 @@ export default function App() {
             onSearchChange={setSearch}
             lowStockOnly={lowStockOnly}
             onLowStockChange={setLowStockOnly}
-            onRefresh={loadProducts}
+            onRefresh={async () => {
+              await loadProducts();
+              await loadNotifications();
+            }}
           />
         )}
         {tab === "suppliers" && canManageInventory && <SuppliersPage lang={lang} />}
         {tab === "forecast" && canManageInventory && (
-          <ForecastPage lang={lang} onRestocked={loadProducts} />
+          <ForecastPage
+            lang={lang}
+            onRestocked={async () => {
+              await loadProducts();
+              await loadNotifications();
+            }}
+          />
         )}
         {tab === "finance" && isOwner && <FinancePage lang={lang} />}
         {tab === "expenses" && isOwner && <ExpensesPage lang={lang} />}
         {tab === "team" && isOwner && <TeamPage lang={lang} />}
         {tab === "audit" && isOwner && <AuditLogsPage lang={lang} />}
+        {tab === "settings" && isOwner && <SettingsPage lang={lang} />}
       </main>
+
+      {showProfile && (
+        <ProfileModal
+          user={user}
+          lang={lang}
+          onClose={() => setShowProfile(false)}
+          onUserUpdated={(updated) => setUser(updated)}
+        />
+      )}
     </div>
   );
 }

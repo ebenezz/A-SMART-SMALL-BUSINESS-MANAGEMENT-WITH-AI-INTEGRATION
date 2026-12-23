@@ -178,3 +178,42 @@ class AuditLogOut(BaseModel):
     entity_id: Optional[int]
     details: Optional[str]
     created_at: datetime
+
+
+class ProfileUpdate(BaseModel):
+    full_name: str = Field(min_length=2, max_length=120)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=4, max_length=100)
+
+
+class ForgotPasswordRequest(BaseModel):
+    username: str
+
+
+class ResetPasswordRequest(BaseModel):
+    username: str
+    code: str
+    new_password: str = Field(min_length=4, max_length=100)
+
+
+class BusinessSettingsOut(BaseModel):
+    shop_name: str
+    phone: str
+    address: str
+    currency: str
+    default_safety_pct: int
+    auto_lock_minutes: int
+
+    class Config:
+        from_attributes = True
+
+
+class BusinessSettingsUpdate(BaseModel):
+    shop_name: Optional[str] = Field(default=None, min_length=2, max_length=150)
+    phone: Optional[str] = None
+    address: Optional[str] = None
+    default_safety_pct: Optional[int] = Field(default=None, ge=5, le=100)
+    auto_lock_minutes: Optional[int] = Field(default=None, ge=0, le=120)

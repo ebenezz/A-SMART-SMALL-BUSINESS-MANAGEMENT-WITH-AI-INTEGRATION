@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Languages, Lock, User as UserIcon } from "lucide-react";
 import { api, setStoredToken } from "../api";
 import { CustomCheckbox, FormField } from "../components/CustomUI";
+import { ForgotPasswordModal } from "../components/modals/ForgotPasswordModal";
 import { translations, type Lang } from "../i18n";
 import type { User } from "../types";
 
@@ -19,6 +20,7 @@ export function LoginPage({
   const [password, setPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
+  const [showForgot, setShowForgot] = useState(false);
   const [errors, setErrors] = useState<{ username?: string; password?: string; form?: string }>({});
 
   const submit = async (e: React.FormEvent) => {
@@ -112,6 +114,13 @@ export function LoginPage({
 
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <CustomCheckbox checked={rememberMe} onChange={setRememberMe} label="Remember me" />
+              <button
+                type="button"
+                className="show-pass-btn"
+                onClick={() => setShowForgot(true)}
+              >
+                {t.forgotPassword}
+              </button>
             </div>
 
             {errors.form && <div className="field-error">{errors.form}</div>}
@@ -165,6 +174,7 @@ export function LoginPage({
           <div className="login-orb-corner" />
         </div>
       </div>
+      {showForgot && <ForgotPasswordModal lang={lang} onClose={() => setShowForgot(false)} />}
     </div>
   );
 }

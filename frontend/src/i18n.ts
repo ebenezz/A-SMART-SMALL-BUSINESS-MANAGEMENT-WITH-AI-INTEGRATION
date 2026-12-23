@@ -84,6 +84,10 @@ export const translations = {
     proceedCheckout: "Proceed to Checkout",
     confirmPay: "Confirm & Pay",
     reorderAlertsOnly: "Actionable Reorder Alerts",
+    settingsTab: "Settings",
+    profileTitle: "Profile & Security",
+    forgotPassword: "Forgot Password?",
+    notifications: "Notifications",
   },
   am: {
     appTitle: "ብልጥ የንግድ ስርዓት",
@@ -168,5 +172,9 @@ export const translations = {
     proceedCheckout: "ወደ ክፍያ ቀጥል",
     confirmPay: "ክፍያ አረጋግጥ",
     reorderAlertsOnly: "ትዕዛዝ የሚያስፈልጋቸው ምርቶች",
+    settingsTab: "ቅንብሮች",
+    profileTitle: "መገለጫ እና ደህንነት",
+    forgotPassword: "የይለፍ ቃል ረሱ?",
+    notifications: "ማሳወቂያዎች",
   },
 } as const;

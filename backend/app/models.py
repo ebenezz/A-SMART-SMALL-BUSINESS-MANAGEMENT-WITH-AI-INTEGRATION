@@ -144,3 +144,30 @@ class AuditLog(Base):
     entity_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     details: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class BusinessSettings(Base):
+    """Singleton shop configuration for receipts, AI safety stock, and auto-lock."""
+
+    __tablename__ = "business_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    shop_name: Mapped[str] = mapped_column(String(150), nullable=False, default="Smart Business Store")
+    phone: Mapped[str] = mapped_column(String(40), nullable=False, default="+251 911 000 000")
+    address: Mapped[str] = mapped_column(String(200), nullable=False, default="Addis Ababa, Ethiopia")
+    currency: Mapped[str] = mapped_column(String(10), nullable=False, default="ETB")
+    default_safety_pct: Mapped[int] = mapped_column(Integer, nullable=False, default=25)
+    auto_lock_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=15)
+
+
+class PasswordResetCode(Base):
+    """One-time 6-digit recovery code for local/offline password resets."""
+
+    __tablename__ = "password_reset_codes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey(USERS_ID_FK), nullable=False)
+    code: Mapped[str] = mapped_column(String(10), nullable=False)
+    used: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
