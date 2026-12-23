@@ -51,7 +51,7 @@ export function SettingsPage({ lang }: { lang: Lang }) {
               onChange={(e) => setForm({ ...form, shop_name: e.target.value })}
             />
           </FormField>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
+          <div className="form-row-2">
             <FormField label="Phone">
               <input className="input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
             </FormField>
@@ -59,7 +59,7 @@ export function SettingsPage({ lang }: { lang: Lang }) {
               <input className="input" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
             </FormField>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
+          <div className="form-row-2">
             <FormField label="Default AI Safety Stock (%)">
               <input
                 type="number"

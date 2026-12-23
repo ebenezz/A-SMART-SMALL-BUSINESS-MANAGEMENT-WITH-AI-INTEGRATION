@@ -61,7 +61,7 @@ export function EditProductModal({
         <FormField label="Name (አማርኛ)" error={errors.name_am}>
           <input className={`input ${errors.name_am ? "has-error" : ""}`} value={form.name_am} onChange={(e) => setForm({ ...form, name_am: e.target.value })} />
         </FormField>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem" }}>
+        <div className="form-row-2">
           <FormField label="Cost Price (ETB)" error={errors.cost_price}>
             <input type="number" step="0.01" className={`input ${errors.cost_price ? "has-error" : ""}`} value={form.cost_price} onChange={(e) => setForm({ ...form, cost_price: e.target.value })} />
           </FormField>

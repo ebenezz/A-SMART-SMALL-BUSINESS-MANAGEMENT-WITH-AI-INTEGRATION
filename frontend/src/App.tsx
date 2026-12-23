@@ -8,6 +8,7 @@ import {
   Languages,
   LayoutDashboard,
   LogOut,
+  Menu,
   Package,
   ReceiptText,
   Search,
@@ -16,6 +17,7 @@ import {
   ShoppingCart,
   Truck,
   Users,
+  X,
 } from "lucide-react";
 import { api, getStoredToken, setStoredToken } from "./api";
 import { ProfileModal } from "./components/modals/ProfileModal";
@@ -76,6 +78,7 @@ export default function App() {
 
   const [showProfile, setShowProfile] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [readNotifIds, setReadNotifIds] = useState<string[]>([]);
   const [settings, setSettings] = useState<BusinessSettings | null>(null);
@@ -182,19 +185,119 @@ export default function App() {
   const canManageInventory = user.role === "owner" || user.role === "inventory_manager";
   const isOwner = user.role === "owner";
   const unreadCount = notifications.filter((n) => !readNotifIds.includes(n.id)).length;
+  const shopLabel = settings?.shop_name ? settings.shop_name.slice(0, 14).toUpperCase() : "SMARTBIZ";
   const nowLabel = new Date().toLocaleString("en-US", {
     hour: "2-digit",
     minute: "2-digit",
-    weekday: "long",
+    weekday: "short",
     day: "numeric",
     month: "short",
-    year: "numeric",
   });
+
+  const navItems: { id: Tab; label: string; icon: React.ReactNode; visible: boolean }[] = [
+    { id: "overview", label: t.overviewTab, icon: <LayoutDashboard size={18} />, visible: isOwner },
+    { id: "pos", label: "POS", icon: <ShoppingCart size={18} />, visible: true },
+    { id: "sales", label: t.salesTab, icon: <History size={18} />, visible: true },
+    { id: "inventory", label: t.inventoryTab, icon: <Package size={18} />, visible: canManageInventory },
+    { id: "suppliers", label: t.suppliersTab, icon: <Truck size={18} />, visible: canManageInventory },
+    { id: "forecast", label: t.forecastTab, icon: <BrainCircuit size={18} />, visible: canManageInventory },
+    { id: "finance", label: t.financeTab, icon: <BarChart3 size={18} />, visible: isOwner },
+    { id: "expenses", label: t.expensesTab, icon: <ReceiptText size={18} />, visible: isOwner },
+    { id: "team", label: t.teamTab, icon: <Users size={18} />, visible: isOwner },
+    { id: "audit", label: t.auditLogsTab, icon: <ShieldCheck size={18} />, visible: isOwner },
+    { id: "settings", label: t.settingsTab, icon: <Settings size={18} />, visible: isOwner },
+  ];
+  const visibleNav = navItems.filter((item) => item.visible);
 
   return (
     <div className="app-shell">
+      <header className="mobile-topbar">
+        <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
+          <button
+            type="button"
+            className="ghost-dark-btn"
+            style={{ width: 36, height: 36, padding: 0 }}
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="Open menu"
+          >
+            <Menu size={18} />
+          </button>
+          <span style={{ fontWeight: 800, fontSize: "0.9rem", letterSpacing: "0.04em" }}>{shopLabel}</span>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+          <button
+            type="button"
+            className="ghost-dark-btn"
+            style={{ width: "auto", padding: "0.35rem 0.65rem" }}
+            onClick={() => setLang(lang === "en" ? "am" : "en")}
+          >
+            <Languages size={13} /> {lang === "en" ? "አማ" : "EN"}
+          </button>
+          <button
+            type="button"
+            className="avatar-circle"
+            style={{ width: 34, height: 34, fontSize: "0.75rem", cursor: "pointer" }}
+            onClick={() => setShowProfile(true)}
+          >
+            {getInitials(user.full_name)}
+          </button>
+        </div>
+      </header>
+
+      {mobileMenuOpen && (
+        <div
+          className="mobile-drawer-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMobileMenuOpen(false);
+          }}
+        >
+          <div className="mobile-drawer">
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.25rem" }}>
+                <span style={{ fontWeight: 800, fontSize: "0.95rem" }}>{shopLabel}</span>
+                <button
+                  type="button"
+                  className="ghost-dark-btn"
+                  style={{ width: 32, height: 32, padding: 0 }}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <div style={{ display: "grid", gap: "0.3rem" }}>
+                {visibleNav.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`mobile-nav-item ${tab === item.id ? "active" : ""}`}
+                    onClick={() => {
+                      setTab(item.id);
+                      setMobileMenuOpen(false);
+                    }}
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="ghost-dark-btn"
+              style={{ marginTop: "1rem", padding: "0.55rem" }}
+              onClick={() => {
+                setStoredToken(null);
+                setUser(null);
+              }}
+            >
+              <LogOut size={15} /> Exit ({user.username})
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="rail-wrap">
-        <div className="rail-brand">{settings?.shop_name ? settings.shop_name.slice(0, 10).toUpperCase() : "SMARTBIZ"}</div>
+        <div className="rail-brand">{shopLabel.slice(0, 10)}</div>
         <aside className="sidebar">
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "1rem", width: "100%" }}>
             <button
@@ -208,68 +311,16 @@ export default function App() {
             </button>
 
             <nav className="nav-list">
-              {isOwner && (
-                <button className={`nav-item ${tab === "overview" ? "active" : ""}`} onClick={() => setTab("overview")}>
-                  <LayoutDashboard size={18} />
-                  <span>{t.overviewTab}</span>
+              {visibleNav.map((item) => (
+                <button
+                  key={item.id}
+                  className={`nav-item ${tab === item.id ? "active" : ""}`}
+                  onClick={() => setTab(item.id)}
+                >
+                  {item.icon}
+                  <span>{item.label.split(" ")[0]}</span>
                 </button>
-              )}
-              <button className={`nav-item ${tab === "pos" ? "active" : ""}`} onClick={() => setTab("pos")}>
-                <ShoppingCart size={18} />
-                <span>POS</span>
-              </button>
-              <button className={`nav-item ${tab === "sales" ? "active" : ""}`} onClick={() => setTab("sales")}>
-                <History size={18} />
-                <span>{t.salesTab}</span>
-              </button>
-              {canManageInventory && (
-                <button className={`nav-item ${tab === "inventory" ? "active" : ""}`} onClick={() => setTab("inventory")}>
-                  <Package size={18} />
-                  <span>{t.inventoryTab}</span>
-                </button>
-              )}
-              {canManageInventory && (
-                <button className={`nav-item ${tab === "suppliers" ? "active" : ""}`} onClick={() => setTab("suppliers")}>
-                  <Truck size={18} />
-                  <span>{t.suppliersTab}</span>
-                </button>
-              )}
-              {canManageInventory && (
-                <button className={`nav-item ${tab === "forecast" ? "active" : ""}`} onClick={() => setTab("forecast")}>
-                  <BrainCircuit size={18} />
-                  <span>AI</span>
-                </button>
-              )}
-              {isOwner && (
-                <button className={`nav-item ${tab === "finance" ? "active" : ""}`} onClick={() => setTab("finance")}>
-                  <BarChart3 size={18} />
-                  <span>P&amp;L</span>
-                </button>
-              )}
-              {isOwner && (
-                <button className={`nav-item ${tab === "expenses" ? "active" : ""}`} onClick={() => setTab("expenses")}>
-                  <ReceiptText size={18} />
-                  <span>{t.expensesTab}</span>
-                </button>
-              )}
-              {isOwner && (
-                <button className={`nav-item ${tab === "team" ? "active" : ""}`} onClick={() => setTab("team")}>
-                  <Users size={18} />
-                  <span>Team</span>
-                </button>
-              )}
-              {isOwner && (
-                <button className={`nav-item ${tab === "audit" ? "active" : ""}`} onClick={() => setTab("audit")}>
-                  <ShieldCheck size={18} />
-                  <span>Audit</span>
-                </button>
-              )}
-              {isOwner && (
-                <button className={`nav-item ${tab === "settings" ? "active" : ""}`} onClick={() => setTab("settings")}>
-                  <Settings size={18} />
-                  <span>{t.settingsTab}</span>
-                </button>
-              )}
+              ))}
             </nav>
           </div>
 
