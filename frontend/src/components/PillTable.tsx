@@ -25,7 +25,7 @@ export function PillTable<T>({
   const gridTemplateColumns = columns.map((c) => c.width || "1fr").join(" ");
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
+    <div className="pill-table-scroll" style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
       <div className="pill-header" style={{ gridTemplateColumns }}>
         {columns.map((col) => (
           <span key={col.key}>{col.header}</span>
