@@ -1,3 +1,4 @@
+import json
 import os
 import random
 import uuid
@@ -12,7 +13,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from .auth import create_access_token, get_current_user, hash_password, require_roles, verify_password
-from .database import DB_PATH, get_db
+from .database import DB_PATH, IS_SQLITE, get_db
 from .finance import compute_pnl, export_pnl_csv, export_pnl_pdf
 from .forecasting import generate_weekly_forecasts, invalidate_forecast_cache, retrain_demand_model
 from .models import AuditLog, BusinessSettings, Expense, PasswordResetCode, Product, Sale, SaleItem, StockPurchase, Supplier, User
@@ -810,15 +811,43 @@ def update_business_settings(
 
 @app.get("/api/admin/backup-db")
 def download_database_backup(
+    db: Session = Depends(get_db),
     _: User = Depends(require_roles("owner")),
 ):
-    if not os.path.exists(DB_PATH):
-        raise HTTPException(status_code=404, detail="Database file not found")
-    with open(DB_PATH, "rb") as f:
-        data = f.read()
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    if IS_SQLITE:
+        if not os.path.exists(DB_PATH):
+            raise HTTPException(status_code=404, detail="Database file not found")
+        with open(DB_PATH, "rb") as f:
+            data = f.read()
+        return Response(
+            content=data,
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": f'attachment; filename="smart_business_backup_{stamp}.db"'},
+        )
+
+    # Postgres / Supabase JSON snapshot backup
+    snapshot = {
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "products": [
+            {"id": p.id, "sku": p.sku, "name_en": p.name_en, "name_am": p.name_am, "stock_qty": p.stock_qty, "selling_price": p.selling_price}
+            for p in db.query(Product).all()
+        ],
+        "suppliers": [
+            {"id": s.id, "name": s.name, "phone": s.phone, "address": s.address}
+            for s in db.query(Supplier).all()
+        ],
+        "sales": [
+            {"id": s.id, "receipt_no": s.receipt_no, "total_amount": s.total_amount, "payment_method": s.payment_method, "status": s.status, "created_at": s.created_at.isoformat()}
+            for s in db.query(Sale).all()
+        ],
+        "expenses": [
+            {"id": e.id, "category": e.category, "description": e.description, "amount": e.amount, "expense_date": e.expense_date.isoformat()}
+            for e in db.query(Expense).all()
+        ],
+    }
     return Response(
-        content=data,
-        media_type="application/octet-stream",
-        headers={"Content-Disposition": f'attachment; filename="smart_business_backup_{stamp}.db"'},
+        content=json.dumps(snapshot, indent=2).encode("utf-8"),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="smart_business_backup_{stamp}.json"'},
     )

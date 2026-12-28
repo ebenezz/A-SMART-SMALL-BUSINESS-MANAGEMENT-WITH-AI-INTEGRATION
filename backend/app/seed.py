@@ -1,6 +1,6 @@
 import random
 from datetime import datetime, timedelta, timezone
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 from .auth import hash_password
 from .database import Base, SessionLocal, engine
@@ -156,7 +156,7 @@ def seed_database(db: Session) -> None:
 
 
 def _ensure_product_image_column(db: Session) -> None:
-    cols = [row[1] for row in db.execute(text("PRAGMA table_info(products)")).fetchall()]
+    cols = [c["name"] for c in inspect(engine).get_columns("products")]
     if "image_url" not in cols:
         db.execute(text("ALTER TABLE products ADD COLUMN image_url VARCHAR(500)"))
         db.commit()

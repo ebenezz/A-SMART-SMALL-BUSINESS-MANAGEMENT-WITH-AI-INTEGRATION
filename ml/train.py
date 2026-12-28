@@ -1,20 +1,18 @@
-import argparse
 import json
 import os
-import sqlite3
 import sys
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
-from typing import Dict, List, Tuple
+from typing import Dict
 
 import joblib
 import numpy as np
 from sklearn.ensemble import RandomForestRegressor
+from sqlalchemy.orm import joinedload
 
 ML_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(ML_DIR)
 BACKEND_DIR = os.path.join(ROOT_DIR, "backend")
-DEFAULT_DB_PATH = os.path.join(BACKEND_DIR, "smart_business.db")
 ARTIFACTS_DIR = os.path.join(ML_DIR, "artifacts")
 MODEL_PATH = os.path.join(ARTIFACTS_DIR, "demand_model.joblib")
 METRICS_PATH = os.path.join(ARTIFACTS_DIR, "model_metrics.json")
@@ -23,65 +21,48 @@ for p in (ROOT_DIR, BACKEND_DIR):
     if p not in sys.path:
         sys.path.insert(0, p)
 
+from app.database import SessionLocal
+from app.models import Product, Sale
 from app.seed import init_and_seed
 from ml.features import FEATURE_NAMES, build_feature_vector
 
 
-def _ensure_db_seeded(db_path: str) -> None:
-    if not os.path.exists(db_path):
-        init_and_seed()
-        return
-    conn = sqlite3.connect(db_path)
-    try:
-        has_products = conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='products'"
-        ).fetchone()
-    finally:
-        conn.close()
-    if not has_products:
-        init_and_seed()
-
-
-def _load_daily_sales_from_sqlite(db_path: str, history_days: int = 60):
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-    try:
-        products = conn.execute(
-            "SELECT id, selling_price FROM products WHERE is_active = 1 ORDER BY id"
-        ).fetchall()
-        rows = conn.execute(
-            """
-            SELECT si.product_id, DATE(s.created_at) AS sale_date, SUM(si.quantity) AS qty
-            FROM sale_items si
-            JOIN sales s ON s.id = si.sale_id
-            WHERE s.status = 'completed'
-            GROUP BY si.product_id, DATE(s.created_at)
-            """
-        ).fetchall()
-    finally:
-        conn.close()
-
+def _load_daily_sales(history_days: int = 60):
+    init_and_seed()
     today = datetime.now(timezone.utc).date()
     start_date = today - timedelta(days=history_days - 1)
+    start_dt = datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc)
     all_dates = [start_date + timedelta(days=i) for i in range(history_days)]
 
+    db = SessionLocal()
+    try:
+        products = db.query(Product).filter(Product.is_active.is_(True)).order_by(Product.id).all()
+        sales = (
+            db.query(Sale)
+            .options(joinedload(Sale.items))
+            .filter(Sale.status == "completed", Sale.created_at >= start_dt)
+            .all()
+        )
+    finally:
+        db.close()
+
     daily_map: Dict[int, Dict[date, float]] = defaultdict(lambda: defaultdict(float))
-    for r in rows:
-        d = date.fromisoformat(r["sale_date"])
-        daily_map[r["product_id"]][d] += float(r["qty"])
+    for s in sales:
+        s_date = s.created_at.date()
+        for it in s.items:
+            daily_map[it.product_id][s_date] += float(it.quantity)
 
     return products, all_dates, daily_map
 
 
-def train_and_save(db_path: str = DEFAULT_DB_PATH, history_days: int = 60) -> Dict:
+def train_and_save(history_days: int = 60) -> Dict:
     """
-    Train a RandomForestRegressor on historical daily product sales,
-    evaluate on a 7-day holdout split, and save the .joblib model + metrics.
+    Train a RandomForestRegressor on historical daily product sales from the
+    configured database (Supabase Postgres or local SQLite), evaluate on a
+    7-day holdout split, and save the .joblib model + metrics.
     """
     os.makedirs(ARTIFACTS_DIR, exist_ok=True)
-    if db_path == DEFAULT_DB_PATH:
-        _ensure_db_seeded(db_path)
-    products, all_dates, daily_map = _load_daily_sales_from_sqlite(db_path, history_days)
+    products, all_dates, daily_map = _load_daily_sales(history_days)
 
     x_train, y_train = [], []
     x_test, y_test = [], []
@@ -90,11 +71,10 @@ def train_and_save(db_path: str = DEFAULT_DB_PATH, history_days: int = 60) -> Di
     split_idx = max(14, len(all_dates) - 7)
 
     for prod in products:
-        pid = prod["id"]
-        price = float(prod["selling_price"])
+        pid = prod.id
+        price = float(prod.selling_price)
         series = [daily_map[pid].get(d, 0.0) for d in all_dates]
 
-        # Build lagged supervised samples starting at day index 14
         for idx in range(14, len(all_dates)):
             hist = series[:idx]
             feats = build_feature_vector(pid, price, all_dates[idx], hist)
@@ -116,7 +96,6 @@ def train_and_save(db_path: str = DEFAULT_DB_PATH, history_days: int = 60) -> Di
     eval_model = RandomForestRegressor(n_estimators=120, max_depth=10, random_state=42)
     eval_model.fit(x_train_np, y_train_np)
 
-    # Evaluate on 7-day holdout test split
     if x_test:
         preds = eval_model.predict(np.array(x_test, dtype=float))
         y_test_np = np.array(y_test, dtype=float)
@@ -128,7 +107,6 @@ def train_and_save(db_path: str = DEFAULT_DB_PATH, history_days: int = 60) -> Di
     else:
         mae, mape, baseline_mae = 0.0, 0.0, 0.0
 
-    # Refit final production model on all available samples
     x_all = np.array(x_train + x_test, dtype=float)
     y_all = np.array(y_train + y_test, dtype=float)
     final_model = RandomForestRegressor(n_estimators=120, max_depth=10, random_state=42)
@@ -154,9 +132,6 @@ def train_and_save(db_path: str = DEFAULT_DB_PATH, history_days: int = 60) -> Di
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Train demand forecasting RandomForest model")
-    parser.add_argument("--db", default=DEFAULT_DB_PATH, help="Path to SQLite database")
-    args = parser.parse_args()
-    result = train_and_save(db_path=args.db)
+    result = train_and_save()
     print("Model trained successfully:")
     print(json.dumps(result, indent=2))

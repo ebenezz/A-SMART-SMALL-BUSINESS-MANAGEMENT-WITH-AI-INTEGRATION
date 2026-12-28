@@ -9,7 +9,6 @@ import joblib
 import numpy as np
 from sqlalchemy.orm import Session, joinedload
 
-from .database import DB_PATH
 from .models import Product, Sale
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -34,7 +33,7 @@ def load_or_train_model() -> Dict[str, Any]:
     global _cached_bundle
     if _cached_bundle is None:
         if not os.path.exists(MODEL_PATH):
-            train_and_save(db_path=DB_PATH)
+            train_and_save()
         _cached_bundle = joblib.load(MODEL_PATH)
     return _cached_bundle
 
@@ -42,7 +41,7 @@ def load_or_train_model() -> Dict[str, Any]:
 def retrain_demand_model() -> Dict[str, Any]:
     """Retrain the RandomForestRegressor on current database history and refresh caches."""
     global _cached_bundle, _cached_forecast
-    metrics = train_and_save(db_path=DB_PATH)
+    metrics = train_and_save()
     _cached_bundle = joblib.load(MODEL_PATH)
     _cached_forecast = None
     return metrics
