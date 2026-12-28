@@ -4,6 +4,7 @@ import { api } from "../api";
 import { CustomSelect } from "../components/CustomUI";
 import { Pagination } from "../components/Pagination";
 import { PillTable } from "../components/PillTable";
+import { ConfirmModal } from "../components/modals/ConfirmModal";
 import { CreateUserModal } from "../components/modals/CreateUserModal";
 import { translations, type Lang } from "../i18n";
 import type { User } from "../types";
@@ -18,6 +19,7 @@ export function TeamPage({ lang }: { lang: Lang }) {
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [showCreateUser, setShowCreateUser] = useState(false);
+  const [confirmToggleUser, setConfirmToggleUser] = useState<User | null>(null);
 
   const load = async () => {
     setUsers(await api.getUsers());
@@ -116,10 +118,9 @@ export function TeamPage({ lang }: { lang: Lang }) {
                     type="button"
                     className="btn btn-secondary"
                     style={{ padding: "0.35rem 0.65rem", fontSize: "0.78rem" }}
-                    onClick={async (e) => {
+                    onClick={(e) => {
                       e.stopPropagation();
-                      await api.toggleUserActive(u.id);
-                      await load();
+                      setConfirmToggleUser(u);
                     }}
                   >
                     {u.is_active ? t.deactivate : t.activate}
@@ -136,6 +137,19 @@ export function TeamPage({ lang }: { lang: Lang }) {
 
       {showCreateUser && (
         <CreateUserModal lang={lang} onClose={() => setShowCreateUser(false)} onCreated={load} />
+      )}
+      {confirmToggleUser && (
+        <ConfirmModal
+          title={t.confirmUserTitle}
+          message={`${t.confirmUserMsg} (@${confirmToggleUser.username})`}
+          confirmLabel={confirmToggleUser.is_active ? t.deactivate : t.activate}
+          cancelLabel={t.cancel}
+          onClose={() => setConfirmToggleUser(null)}
+          onConfirm={async () => {
+            await api.toggleUserActive(confirmToggleUser.id);
+            await load();
+          }}
+        />
       )}
     </>
   );

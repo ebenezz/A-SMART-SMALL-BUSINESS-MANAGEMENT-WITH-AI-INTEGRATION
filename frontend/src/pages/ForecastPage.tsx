@@ -4,6 +4,7 @@ import { api } from "../api";
 import { CustomSelect } from "../components/CustomUI";
 import { Pagination } from "../components/Pagination";
 import { PillTable } from "../components/PillTable";
+import { ConfirmModal } from "../components/modals/ConfirmModal";
 import { StockInModal } from "../components/modals/StockInModal";
 import { translations, type Lang } from "../i18n";
 import type { ForecastResponse, ProductForecast } from "../types";
@@ -61,6 +62,7 @@ export function ForecastPage({ lang, onRestocked }: { lang: Lang; onRestocked?: 
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [retraining, setRetraining] = useState(false);
+  const [confirmRetrain, setConfirmRetrain] = useState(false);
   const [restockTarget, setRestockTarget] = useState<ProductForecast | null>(null);
 
   const load = async () => {
@@ -109,15 +111,7 @@ export function ForecastPage({ lang, onRestocked }: { lang: Lang; onRestocked?: 
               className="btn btn-secondary"
               disabled={retraining}
               style={{ alignSelf: "flex-start", padding: "0.35rem 0.7rem", fontSize: "0.76rem" }}
-              onClick={async () => {
-                setRetraining(true);
-                try {
-                  await api.retrainForecast();
-                  await load();
-                } finally {
-                  setRetraining(false);
-                }
-              }}
+              onClick={() => setConfirmRetrain(true)}
             >
               <BrainCircuit size={13} /> {retraining ? t.retraining : t.retrainModel}
             </button>
@@ -150,7 +144,7 @@ export function ForecastPage({ lang, onRestocked }: { lang: Lang; onRestocked?: 
           columns={[
             {
               key: "product",
-              header: "Product",
+              header: t.colProduct,
               width: "1.8fr",
               render: (f) => (
                 <>
@@ -159,9 +153,9 @@ export function ForecastPage({ lang, onRestocked }: { lang: Lang; onRestocked?: 
                 </>
               ),
             },
-            { key: "stock", header: "Stock", width: "0.8fr", render: (f) => <span>{f.current_stock} {f.unit}</span> },
-            { key: "demand", header: "7d Demand", width: "0.9fr", render: (f) => <strong>{f.predicted_weekly_demand} {f.unit}</strong> },
-            { key: "reorder", header: "Reorder", width: "0.9fr", render: (f) => <strong>+{f.suggested_reorder_qty} {f.unit}</strong> },
+            { key: "stock", header: t.colStock, width: "0.8fr", render: (f) => <span>{f.current_stock} {f.unit}</span> },
+            { key: "demand", header: t.predictedDemand, width: "0.9fr", render: (f) => <strong>{f.predicted_weekly_demand} {f.unit}</strong> },
+            { key: "reorder", header: t.suggestedReorder, width: "0.9fr", render: (f) => <strong>+{f.suggested_reorder_qty} {f.unit}</strong> },
             { key: "status", header: t.status, width: "0.9fr", render: (f) => <span className="badge badge-ink">{getUrgencyLabel(f.urgency, t)}</span> },
           ]}
         />
@@ -172,7 +166,7 @@ export function ForecastPage({ lang, onRestocked }: { lang: Lang; onRestocked?: 
       <aside className="inspector-panel">
         <div style={{ display: "grid", gap: "0.85rem" }}>
           <CustomSelect
-            label="Inspect Product Forecast"
+            label={t.colProduct}
             value={String(selectedForecast?.product_id ?? "")}
             onChange={(v) => setSelectedId(Number(v))}
             options={forecastData.forecasts.map((f) => ({
@@ -214,6 +208,25 @@ export function ForecastPage({ lang, onRestocked }: { lang: Lang; onRestocked?: 
           onSaved={async () => {
             await load();
             if (onRestocked) await onRestocked();
+          }}
+        />
+      )}
+
+      {confirmRetrain && (
+        <ConfirmModal
+          title={t.confirmRetrainTitle}
+          message={t.confirmRetrainMsg}
+          confirmLabel={t.retrainModel}
+          cancelLabel={t.cancel}
+          onClose={() => setConfirmRetrain(false)}
+          onConfirm={async () => {
+            setRetraining(true);
+            try {
+              await api.retrainForecast();
+              await load();
+            } finally {
+              setRetraining(false);
+            }
           }}
         />
       )}

@@ -4,6 +4,7 @@ import { api } from "../api";
 import { CustomSelect } from "../components/CustomUI";
 import { Pagination } from "../components/Pagination";
 import { PillTable } from "../components/PillTable";
+import { ConfirmModal } from "../components/modals/ConfirmModal";
 import { translations, type Lang } from "../i18n";
 import type { Sale } from "../types";
 
@@ -25,6 +26,7 @@ export function SalesHistoryPage({
   const [statusFilter, setStatusFilter] = useState("all");
   const [page, setPage] = useState(1);
   const [selectedSale, setSelectedSale] = useState<Sale | null>(null);
+  const [confirmVoid, setConfirmVoid] = useState(false);
 
   const load = async () => {
     const data = await api.getSales(200);
@@ -183,11 +185,7 @@ export function SalesHistoryPage({
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={async () => {
-                  await api.voidSale(selectedSale.id);
-                  await load();
-                  await onVoided();
-                }}
+                onClick={() => setConfirmVoid(true)}
               >
                 {t.voidSale}
               </button>
@@ -195,6 +193,21 @@ export function SalesHistoryPage({
           </div>
         )}
       </aside>
+
+      {confirmVoid && selectedSale && (
+        <ConfirmModal
+          title={`${t.confirmVoidTitle}: ${selectedSale.receipt_no}`}
+          message={t.confirmVoidMsg}
+          confirmLabel={t.voidSale}
+          cancelLabel={t.cancel}
+          onClose={() => setConfirmVoid(false)}
+          onConfirm={async () => {
+            await api.voidSale(selectedSale.id);
+            await load();
+            await onVoided();
+          }}
+        />
+      )}
     </div>
   );
 }

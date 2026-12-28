@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { api, getStoredToken, setStoredToken } from "./api";
+import { ConfirmModal } from "./components/modals/ConfirmModal";
 import { ProfileModal } from "./components/modals/ProfileModal";
 import { translations, type Lang } from "./i18n";
 import { AuditLogsPage } from "./pages/AuditLogsPage";
@@ -78,6 +79,7 @@ export default function App() {
 
   const [showProfile, setShowProfile] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [readNotifIds, setReadNotifIds] = useState<string[]>([]);
@@ -286,8 +288,8 @@ export default function App() {
               className="ghost-dark-btn"
               style={{ marginTop: "1rem", padding: "0.55rem" }}
               onClick={() => {
-                setStoredToken(null);
-                setUser(null);
+                setMobileMenuOpen(false);
+                setShowLogoutConfirm(true);
               }}
             >
               <LogOut size={15} /> {t.exit} ({user.username})
@@ -328,7 +330,7 @@ export default function App() {
             <button className="ghost-dark-btn" onClick={() => setLang(lang === "en" ? "am" : "en")}>
               <Languages size={13} /> {lang === "en" ? "አማ" : "EN"}
             </button>
-            <button className="ghost-dark-btn" onClick={() => { setStoredToken(null); setUser(null); }}>
+            <button className="ghost-dark-btn" onClick={() => setShowLogoutConfirm(true)}>
               <LogOut size={13} /> {t.exit}
             </button>
           </div>
@@ -480,6 +482,19 @@ export default function App() {
           lang={lang}
           onClose={() => setShowProfile(false)}
           onUserUpdated={(updated) => setUser(updated)}
+        />
+      )}
+      {showLogoutConfirm && (
+        <ConfirmModal
+          title={t.confirmLogoutTitle}
+          message={t.confirmLogoutMsg}
+          confirmLabel={t.exit}
+          cancelLabel={t.cancel}
+          onClose={() => setShowLogoutConfirm(false)}
+          onConfirm={() => {
+            setStoredToken(null);
+            setUser(null);
+          }}
         />
       )}
     </div>
