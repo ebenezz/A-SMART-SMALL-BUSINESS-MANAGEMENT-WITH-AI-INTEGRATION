@@ -66,7 +66,10 @@ CORS_ORIGINS = [
     if o.strip()
 ]
 SHOW_DEMO_RESET_CODE = os.environ.get("SHOW_DEMO_RESET_CODE", "true").lower() == "true"
-SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+_raw_supa_url = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+if _raw_supa_url and not _raw_supa_url.startswith(("http://", "https://")):
+    _raw_supa_url = f"https://{_raw_supa_url}"
+SUPABASE_URL = _raw_supa_url
 SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
 SUPABASE_BUCKET = os.environ.get("SUPABASE_BUCKET", "product-images").strip()
 
@@ -355,18 +358,21 @@ def upload_product_image(
 
     if SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY:
         upload_url = f"{SUPABASE_URL}/storage/v1/object/{SUPABASE_BUCKET}/{filename}"
-        res = httpx.post(
-            upload_url,
-            headers={
-                "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
-                "apikey": SUPABASE_SERVICE_ROLE_KEY,
-                "Content-Type": MIME_BY_EXT[ext],
-            },
-            content=content,
-            timeout=20.0,
-        )
+        try:
+            res = httpx.post(
+                upload_url,
+                headers={
+                    "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
+                    "apikey": SUPABASE_SERVICE_ROLE_KEY,
+                    "Content-Type": MIME_BY_EXT[ext],
+                },
+                content=content,
+                timeout=20.0,
+            )
+        except httpx.HTTPError as exc:
+            raise HTTPException(status_code=502, detail=f"Supabase storage request failed: {exc}")
         if res.status_code >= 400:
-            raise HTTPException(status_code=502, detail=f"Supabase upload failed: {res.text}")
+            raise HTTPException(status_code=502, detail=f"Supabase upload failed ({res.status_code}): {res.text}")
         return {"image_url": f"{SUPABASE_URL}/storage/v1/object/public/{SUPABASE_BUCKET}/{filename}"}
 
     dest_path = os.path.join(UPLOADS_DIR, filename)
