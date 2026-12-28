@@ -66,46 +66,46 @@ export function ProfileModal({
       <div style={{ display: "grid", gap: "1rem" }}>
         <div className="subtabs" style={{ alignSelf: "flex-start" }}>
           <button type="button" className={`subtab-btn ${subTab === "profile" ? "active" : ""}`} onClick={() => { setSubTab("profile"); setErrors({}); setSuccessMsg(""); }}>
-            Profile
+            {t.profileTab}
           </button>
           <button type="button" className={`subtab-btn ${subTab === "password" ? "active" : ""}`} onClick={() => { setSubTab("password"); setErrors({}); setSuccessMsg(""); }}>
-            Change Password
+            {t.changePasswordTab}
           </button>
         </div>
 
         {subTab === "profile" ? (
           <form noValidate onSubmit={saveProfile} style={{ display: "grid", gap: "0.8rem" }}>
-            <FormField label="Username">
+            <FormField label={t.username}>
               <input className="input" value={user.username} disabled />
             </FormField>
-            <FormField label="Full Name" error={errors.fullName}>
+            <FormField label={t.fullName} error={errors.fullName}>
               <input className={`input ${errors.fullName ? "has-error" : ""}`} value={fullName} onChange={(e) => setFullName(e.target.value)} />
             </FormField>
-            <FormField label="Role">
+            <FormField label={t.colRole}>
               <input className="input" value={user.role.replace("_", " ")} disabled />
             </FormField>
             {successMsg && <span className="badge badge-accent">{successMsg}</span>}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
               <button type="button" className="btn btn-secondary" onClick={onClose}>Close</button>
-              <button type="submit" className="btn btn-primary">Save Profile</button>
+              <button type="submit" className="btn btn-primary">{t.saveProfile}</button>
             </div>
           </form>
         ) : (
           <form noValidate onSubmit={savePassword} style={{ display: "grid", gap: "0.8rem" }}>
-            <FormField label="Current Password" error={errors.currentPassword}>
+            <FormField label={t.currentPassword} error={errors.currentPassword}>
               <input type="password" className={`input ${errors.currentPassword ? "has-error" : ""}`} value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
             </FormField>
-            <FormField label="New Password" error={errors.newPassword}>
+            <FormField label={t.newPassword} error={errors.newPassword}>
               <input type="password" className={`input ${errors.newPassword ? "has-error" : ""}`} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
             </FormField>
-            <FormField label="Confirm New Password" error={errors.confirmPassword}>
+            <FormField label={t.confirmPassword} error={errors.confirmPassword}>
               <input type="password" className={`input ${errors.confirmPassword ? "has-error" : ""}`} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
             </FormField>
             {errors.form && <div className="field-error">{errors.form}</div>}
             {successMsg && <span className="badge badge-accent">{successMsg}</span>}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
               <button type="button" className="btn btn-secondary" onClick={onClose}>Close</button>
-              <button type="submit" className="btn btn-primary">Update Password</button>
+              <button type="submit" className="btn btn-primary">{t.updatePassword}</button>
             </div>
           </form>
         )}

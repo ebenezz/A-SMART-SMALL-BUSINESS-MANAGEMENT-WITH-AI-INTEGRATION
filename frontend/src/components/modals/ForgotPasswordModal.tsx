@@ -56,7 +56,7 @@ export function ForgotPasswordModal({ lang, onClose }: { lang: Lang; onClose: ()
           </FormField>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
             <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary">Send Recovery Code</button>
+            <button type="submit" className="btn btn-primary">{t.sendRecoveryCode}</button>
           </div>
         </form>
       )}
@@ -69,12 +69,12 @@ export function ForgotPasswordModal({ lang, onClose }: { lang: Lang; onClose: ()
           <FormField label="6-Digit Recovery Code">
             <input className="input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" />
           </FormField>
-          <FormField label="New Password" error={err}>
+          <FormField label={t.newPassword} error={err}>
             <input type="password" className={`input ${err ? "has-error" : ""}`} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
           </FormField>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
             <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary">Reset Password</button>
+            <button type="submit" className="btn btn-primary">{t.resetPasswordBtn}</button>
           </div>
         </form>
       )}
