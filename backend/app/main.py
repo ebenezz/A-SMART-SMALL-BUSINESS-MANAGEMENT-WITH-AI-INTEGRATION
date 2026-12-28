@@ -5,6 +5,7 @@ import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
+import httpx
 from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
@@ -65,6 +66,17 @@ CORS_ORIGINS = [
     if o.strip()
 ]
 SHOW_DEMO_RESET_CODE = os.environ.get("SHOW_DEMO_RESET_CODE", "true").lower() == "true"
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+SUPABASE_BUCKET = os.environ.get("SUPABASE_BUCKET", "product-images").strip()
+
+MIME_BY_EXT = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".svg": "image/svg+xml",
+}
 
 app.add_middleware(
     CORSMiddleware,
@@ -334,13 +346,30 @@ def upload_product_image(
     _: User = Depends(require_roles("owner", "inventory_manager")),
 ):
     ext = os.path.splitext(file.filename or "")[1].lower()
-    if ext not in {".png", ".jpg", ".jpeg", ".webp", ".svg"}:
+    if ext not in MIME_BY_EXT:
         raise HTTPException(status_code=400, detail="Only PNG, JPG, WEBP, or SVG images are allowed")
     filename = f"{uuid.uuid4().hex}{ext}"
-    dest_path = os.path.join(UPLOADS_DIR, filename)
     content = file.file.read()
     if len(content) > 5 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Image size must be under 5 MB")
+
+    if SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY:
+        upload_url = f"{SUPABASE_URL}/storage/v1/object/{SUPABASE_BUCKET}/{filename}"
+        res = httpx.post(
+            upload_url,
+            headers={
+                "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
+                "apikey": SUPABASE_SERVICE_ROLE_KEY,
+                "Content-Type": MIME_BY_EXT[ext],
+            },
+            content=content,
+            timeout=20.0,
+        )
+        if res.status_code >= 400:
+            raise HTTPException(status_code=502, detail=f"Supabase upload failed: {res.text}")
+        return {"image_url": f"{SUPABASE_URL}/storage/v1/object/public/{SUPABASE_BUCKET}/{filename}"}
+
+    dest_path = os.path.join(UPLOADS_DIR, filename)
     with open(dest_path, "wb") as f:
         f.write(content)
     return {"image_url": f"/api/uploads/{filename}"}

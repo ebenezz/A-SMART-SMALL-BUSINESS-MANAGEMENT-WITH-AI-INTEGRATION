@@ -91,3 +91,19 @@ def test_notifications_settings_and_backup(client: TestClient):
     bk_res = client.get("/api/admin/backup-db", headers={"Authorization": f"Bearer {owner_tok}"})
     assert bk_res.status_code == 200
     assert bk_res.content.startswith(b"SQLite format 3")
+
+    # Product image upload (local fallback) & extension validation
+    bad_up = client.post(
+        "/api/products/upload-image",
+        headers={"Authorization": f"Bearer {owner_tok}"},
+        files={"file": ("hack.exe", b"nope", "application/octet-stream")},
+    )
+    assert bad_up.status_code == 400
+
+    good_up = client.post(
+        "/api/products/upload-image",
+        headers={"Authorization": f"Bearer {owner_tok}"},
+        files={"file": ("test.svg", b"<svg></svg>", "image/svg+xml")},
+    )
+    assert good_up.status_code == 200
+    assert good_up.json()["image_url"].startswith("/api/uploads/")
