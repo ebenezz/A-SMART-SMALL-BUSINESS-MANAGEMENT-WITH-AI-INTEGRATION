@@ -69,10 +69,10 @@ export function SuppliersPage({ lang }: { lang: Lang }) {
           onRowClick={(s) => setSelectedId(s.id)}
           columns={[
             { key: "id", header: "ID", width: "0.4fr", render: (s) => <span>#{s.id}</span> },
-            { key: "name", header: "Supplier Name", width: "1.6fr", render: (s) => <strong>{s.name}</strong> },
-            { key: "phone", header: "Phone", width: "1.1fr", render: (s) => <span>{s.phone || "-"}</span> },
-            { key: "email", header: "Email", width: "1.1fr", render: (s) => <span>{s.email || "-"}</span> },
-            { key: "address", header: "Address", width: "1.4fr", render: (s) => <span className="muted-sub">{s.address || "-"}</span> },
+            { key: "name", header: t.colSupplier, width: "1.6fr", render: (s) => <strong>{s.name}</strong> },
+            { key: "phone", header: t.colPhone, width: "1.1fr", render: (s) => <span>{s.phone || "-"}</span> },
+            { key: "email", header: t.colEmail, width: "1.1fr", render: (s) => <span>{s.email || "-"}</span> },
+            { key: "address", header: t.colAddress, width: "1.4fr", render: (s) => <span className="muted-sub">{s.address || "-"}</span> },
           ]}
         />
 

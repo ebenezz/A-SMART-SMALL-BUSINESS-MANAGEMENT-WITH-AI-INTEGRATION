@@ -63,7 +63,7 @@ export function InventoryPage({
                   setCategory(v);
                   setPage(1);
                 }}
-                options={categories.map((c) => ({ value: c, label: c === "All" ? "All Categories" : c }))}
+                options={categories.map((c) => ({ value: c, label: c === "All" ? t.allCategories : c }))}
               />
             </div>
             <CustomCheckbox
@@ -88,7 +88,7 @@ export function InventoryPage({
           columns={[
             {
               key: "img",
-              header: "Item",
+              header: t.colItem,
               width: "52px",
               render: (p) => (
                 <img
@@ -100,7 +100,7 @@ export function InventoryPage({
             },
             {
               key: "name",
-              header: "Product",
+              header: t.colProduct,
               width: "1.9fr",
               render: (p) => (
                 <>
@@ -109,9 +109,9 @@ export function InventoryPage({
                 </>
               ),
             },
-            { key: "cost", header: "Cost", width: "0.85fr", render: (p) => <span>{p.cost_price?.toFixed(2)} ETB</span> },
-            { key: "sell", header: "Sell", width: "0.85fr", render: (p) => <strong>{p.selling_price.toFixed(2)} ETB</strong> },
-            { key: "stock", header: "Stock", width: "0.8fr", render: (p) => <span>{p.stock_qty} {p.unit}</span> },
+            { key: "cost", header: t.colCost, width: "0.85fr", render: (p) => <span>{p.cost_price?.toFixed(2)} ETB</span> },
+            { key: "sell", header: t.colSell, width: "0.85fr", render: (p) => <strong>{p.selling_price.toFixed(2)} ETB</strong> },
+            { key: "stock", header: t.colStock, width: "0.8fr", render: (p) => <span>{p.stock_qty} {p.unit}</span> },
             {
               key: "status",
               header: t.status,
@@ -124,7 +124,7 @@ export function InventoryPage({
             },
             {
               key: "action",
-              header: "Action",
+              header: t.colAction,
               width: "1.15fr",
               render: (p) => (
                 <div style={{ display: "flex", gap: "0.4rem" }} onClick={(e) => e.stopPropagation()}>

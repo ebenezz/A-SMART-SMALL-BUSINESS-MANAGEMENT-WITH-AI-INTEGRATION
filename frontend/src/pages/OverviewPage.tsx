@@ -54,7 +54,7 @@ export function OverviewPage({
 
           <div className="accent-promo-card">
             <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.82rem", fontWeight: 700 }}>
-              <BrainCircuit size={16} /> AI Reorder Center
+              <BrainCircuit size={16} /> {t.aiReorderCenter}
             </div>
             <div style={{ fontSize: "0.8rem", opacity: 0.92 }}>
               <strong>{data.urgent_reorder_count}</strong> products need restocking for next week's demand.
@@ -65,7 +65,7 @@ export function OverviewPage({
               style={{ alignSelf: "flex-start", padding: "0.35rem 0.7rem", fontSize: "0.76rem" }}
               onClick={onOpenForecast}
             >
-              View AI Plan <ArrowRight size={13} />
+              {t.viewAiPlan} <ArrowRight size={13} />
             </button>
           </div>
         </div>
@@ -97,7 +97,7 @@ export function OverviewPage({
 
       <aside className="inspector-panel">
         <div>
-          <h4 style={{ margin: "0 0 0.85rem", fontSize: "0.95rem" }}>Product Snapshot</h4>
+          <h4 style={{ margin: "0 0 0.85rem", fontSize: "0.95rem" }}>{t.productSnapshot}</h4>
           {selected ? (
             <div style={{ display: "grid", gap: "0.85rem" }}>
               <div style={{ background: "var(--canvas)", borderRadius: "14px", padding: "1rem", textAlign: "center" }}>
@@ -135,7 +135,7 @@ export function OverviewPage({
           )}
         </div>
         <button type="button" className="btn btn-primary" onClick={onOpenForecast} style={{ width: "100%" }}>
-          Open AI Forecast
+          {t.openAiForecast}
         </button>
       </aside>
     </div>

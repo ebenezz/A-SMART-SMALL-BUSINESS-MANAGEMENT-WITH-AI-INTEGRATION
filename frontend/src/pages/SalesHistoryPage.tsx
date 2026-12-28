@@ -76,7 +76,7 @@ export function SalesHistoryPage({
                   setPage(1);
                 }}
                 options={[
-                  { value: "all", label: "All Methods" },
+                  { value: "all", label: t.allMethods },
                   { value: "cash", label: "Cash" },
                   { value: "telebirr", label: "Telebirr" },
                   { value: "bank_transfer", label: "Bank Transfer" },
@@ -91,7 +91,7 @@ export function SalesHistoryPage({
                   setPage(1);
                 }}
                 options={[
-                  { value: "all", label: "All Status" },
+                  { value: "all", label: t.allStatus },
                   { value: "completed", label: "Completed" },
                   { value: "voided", label: "Voided" },
                 ]}
@@ -108,7 +108,7 @@ export function SalesHistoryPage({
           columns={[
             {
               key: "receipt",
-              header: "Receipt #",
+              header: t.colReceipt,
               width: "1.2fr",
               render: (s) => (
                 <>
@@ -119,7 +119,7 @@ export function SalesHistoryPage({
             },
             {
               key: "cashier",
-              header: "Cashier",
+              header: t.colCashier,
               width: "1.3fr",
               render: (s) => (
                 <>
@@ -128,8 +128,8 @@ export function SalesHistoryPage({
                 </>
               ),
             },
-            { key: "items", header: "Items", width: "0.7fr", render: (s) => <span>{s.items.reduce((a, b) => a + b.quantity, 0)}</span> },
-            { key: "total", header: "Total", width: "1fr", render: (s) => <strong>{s.total_amount.toFixed(2)} ETB</strong> },
+            { key: "items", header: t.colItems, width: "0.7fr", render: (s) => <span>{s.items.reduce((a, b) => a + b.quantity, 0)}</span> },
+            { key: "total", header: t.total, width: "1fr", render: (s) => <strong>{s.total_amount.toFixed(2)} ETB</strong> },
             {
               key: "status",
               header: t.status,
@@ -144,7 +144,7 @@ export function SalesHistoryPage({
 
       <aside className="inspector-panel">
         <div>
-          <h4 style={{ margin: "0 0 0.75rem", fontSize: "0.95rem" }}>Order Details</h4>
+          <h4 style={{ margin: "0 0 0.75rem", fontSize: "0.95rem" }}>{t.orderDetails}</h4>
           {selectedSale ? (
             <div style={{ display: "grid", gap: "0.75rem" }}>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem" }}>
@@ -177,7 +177,7 @@ export function SalesHistoryPage({
         {selectedSale && (
           <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
             <button type="button" className="btn btn-primary" onClick={() => globalThis.print()}>
-              <Printer size={15} /> Print Receipt
+              <Printer size={15} /> {t.printReceipt}
             </button>
             {isOwner && selectedSale.status === "completed" && (
               <button

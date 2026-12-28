@@ -79,7 +79,7 @@ export function SettingsPage({ lang }: { lang: Lang }) {
           </div>
           <div>
             <button type="submit" className="btn btn-primary">
-              <Save size={15} /> Save Business Settings
+              <Save size={15} /> {t.saveSettings}
             </button>
           </div>
         </form>
@@ -87,7 +87,7 @@ export function SettingsPage({ lang }: { lang: Lang }) {
 
       <aside className="inspector-panel">
         <div style={{ display: "grid", gap: "0.75rem" }}>
-          <h4 style={{ margin: 0, fontSize: "0.95rem" }}>Database Backup</h4>
+          <h4 style={{ margin: 0, fontSize: "0.95rem" }}>{t.databaseBackup}</h4>
           <p className="muted-sub" style={{ margin: 0, lineHeight: 1.5 }}>
             Download a full SQLite snapshot of products, sales, expenses, and audit logs for disaster recovery.
           </p>
@@ -98,7 +98,7 @@ export function SettingsPage({ lang }: { lang: Lang }) {
           style={{ width: "100%" }}
           onClick={() => downloadWithAuth("/api/admin/backup-db", "smart_business_backup.db")}
         >
-          <Database size={15} /> Download .db Backup
+          <Database size={15} /> {t.downloadBackup}
         </button>
       </aside>
     </div>

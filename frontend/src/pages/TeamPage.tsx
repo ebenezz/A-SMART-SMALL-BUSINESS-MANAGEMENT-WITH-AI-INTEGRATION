@@ -63,7 +63,7 @@ export function TeamPage({ lang }: { lang: Lang }) {
                   setPage(1);
                 }}
                 options={[
-                  { value: "all", label: "All Roles" },
+                  { value: "all", label: t.allRoles },
                   { value: "owner", label: "Owner" },
                   { value: "inventory_manager", label: "Inventory Manager" },
                   { value: "cashier", label: "Cashier" },
@@ -71,7 +71,7 @@ export function TeamPage({ lang }: { lang: Lang }) {
               />
             </div>
             <button className="btn btn-primary" onClick={() => setShowCreateUser(true)}>
-              <Plus size={15} /> Add Staff
+              <Plus size={15} /> {t.addStaff}
             </button>
           </div>
         </div>
@@ -85,7 +85,7 @@ export function TeamPage({ lang }: { lang: Lang }) {
             { key: "id", header: "ID", width: "0.45fr", render: (u) => <span>#{u.id}</span> },
             {
               key: "name",
-              header: "Staff Member",
+              header: t.teamMembers,
               width: "1.8fr",
               render: (u) => (
                 <>
@@ -96,7 +96,7 @@ export function TeamPage({ lang }: { lang: Lang }) {
             },
             {
               key: "role",
-              header: "Role",
+              header: t.colRole,
               width: "1.1fr",
               render: (u) => <span className="badge badge-ink">{u.role.replace("_", " ")}</span>,
             },
@@ -104,11 +104,11 @@ export function TeamPage({ lang }: { lang: Lang }) {
               key: "status",
               header: t.status,
               width: "0.8fr",
-              render: (u) => <span className="badge badge-accent">{u.is_active ? "Active" : "Inactive"}</span>,
+              render: (u) => <span className="badge badge-accent">{u.is_active ? t.active : t.inactive}</span>,
             },
             {
               key: "action",
-              header: "Action",
+              header: t.colAction,
               width: "0.9fr",
               render: (u) =>
                 u.role !== "owner" ? (
@@ -122,7 +122,7 @@ export function TeamPage({ lang }: { lang: Lang }) {
                       await load();
                     }}
                   >
-                    {u.is_active ? "Deactivate" : "Activate"}
+                    {u.is_active ? t.deactivate : t.activate}
                   </button>
                 ) : (
                   <span className="muted-sub">-</span>

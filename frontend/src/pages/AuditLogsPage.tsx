@@ -60,7 +60,7 @@ export function AuditLogsPage({ lang }: { lang: Lang }) {
                 setActionFilter(v);
                 setPage(1);
               }}
-              options={actions.map((a) => ({ value: a, label: a === "all" ? "All Actions" : a }))}
+              options={actions.map((a) => ({ value: a, label: a === "all" ? t.allActions : a }))}
             />
           </div>
         </div>
@@ -72,11 +72,11 @@ export function AuditLogsPage({ lang }: { lang: Lang }) {
         selectedKey={selectedId}
         onRowClick={(lg) => setSelectedId(lg.id)}
         columns={[
-          { key: "time", header: "Time", width: "1.2fr", render: (lg) => <span className="muted-sub">{new Date(lg.created_at).toLocaleString()}</span> },
-          { key: "user", header: "User", width: "0.8fr", render: (lg) => <strong>@{lg.username}</strong> },
-          { key: "action", header: "Action", width: "1fr", render: (lg) => <span className="badge badge-ink">{lg.action}</span> },
-          { key: "entity", header: "Entity", width: "0.8fr", render: (lg) => <span>{lg.entity_type} #{lg.entity_id ?? "-"}</span> },
-          { key: "details", header: "Details", width: "2fr", render: (lg) => <span>{lg.details}</span> },
+          { key: "time", header: t.colTime, width: "1.2fr", render: (lg) => <span className="muted-sub">{new Date(lg.created_at).toLocaleString()}</span> },
+          { key: "user", header: t.colUser, width: "0.8fr", render: (lg) => <strong>@{lg.username}</strong> },
+          { key: "action", header: t.colAction, width: "1fr", render: (lg) => <span className="badge badge-ink">{lg.action}</span> },
+          { key: "entity", header: t.colEntity, width: "0.8fr", render: (lg) => <span>{lg.entity_type} #{lg.entity_id ?? "-"}</span> },
+          { key: "details", header: t.colDetails, width: "2fr", render: (lg) => <span>{lg.details}</span> },
         ]}
       />
 

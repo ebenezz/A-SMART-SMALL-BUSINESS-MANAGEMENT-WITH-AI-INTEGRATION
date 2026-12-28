@@ -290,7 +290,7 @@ export default function App() {
                 setUser(null);
               }}
             >
-              <LogOut size={15} /> Exit ({user.username})
+              <LogOut size={15} /> {t.exit} ({user.username})
             </button>
           </div>
         </div>
@@ -329,7 +329,7 @@ export default function App() {
               <Languages size={13} /> {lang === "en" ? "አማ" : "EN"}
             </button>
             <button className="ghost-dark-btn" onClick={() => { setStoredToken(null); setUser(null); }}>
-              <LogOut size={13} /> Exit
+              <LogOut size={13} /> {t.exit}
             </button>
           </div>
         </aside>
@@ -377,12 +377,12 @@ export default function App() {
                         style={{ display: "inline-flex", alignItems: "center", gap: "0.25rem", color: "var(--rose)" }}
                         onClick={() => markRead(notifications.map((n) => n.id))}
                       >
-                        <CheckCheck size={13} /> Mark all as read
+                        <CheckCheck size={13} /> {t.markAllRead}
                       </button>
                     )}
                   </div>
                   {notifications.length === 0 ? (
-                    <div className="muted-sub" style={{ padding: "0.5rem" }}>All caught up!</div>
+                    <div className="muted-sub" style={{ padding: "0.5rem" }}>{t.allCaughtUp}</div>
                   ) : (
                     <div style={{ display: "grid", gap: "0.4rem" }}>
                       {notifications.map((n) => {

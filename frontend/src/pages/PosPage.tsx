@@ -87,7 +87,7 @@ export function PosPage({
             disabled={cart.length === 0}
             onClick={() => setShowCheckout(true)}
           >
-            <ShoppingCart size={15} /> Cart ({totalItems}) • {subtotal.toFixed(2)} ETB
+            <ShoppingCart size={15} /> {t.cart} ({totalItems}) • {subtotal.toFixed(2)} ETB
           </button>
         </div>
 
@@ -100,7 +100,7 @@ export function PosPage({
               style={{ border: "1px solid var(--ink-subtle)" }}
               onClick={() => setCategory(cat)}
             >
-              {cat}
+              {cat === "All" ? t.all : cat}
             </button>
           ))}
         </div>

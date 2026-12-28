@@ -63,7 +63,7 @@ export function ExpensesPage({ lang }: { lang: Lang }) {
                   setPage(1);
                 }}
                 options={[
-                  { value: "all", label: "All Categories" },
+                  { value: "all", label: t.allCategories },
                   { value: "rent", label: "Rent" },
                   { value: "utilities", label: "Utilities" },
                   { value: "salary", label: "Salary" },
@@ -84,15 +84,15 @@ export function ExpensesPage({ lang }: { lang: Lang }) {
           selectedKey={selectedId}
           onRowClick={(ex) => setSelectedId(ex.id)}
           columns={[
-            { key: "date", header: "Date", width: "1fr", render: (ex) => <span>{new Date(ex.expense_date).toLocaleDateString()}</span> },
+            { key: "date", header: t.colDate, width: "1fr", render: (ex) => <span>{new Date(ex.expense_date).toLocaleDateString()}</span> },
             {
               key: "cat",
-              header: "Category",
+              header: t.colCategory,
               width: "1fr",
               render: (ex) => <span className="badge badge-accent" style={{ textTransform: "capitalize" }}>{ex.category}</span>,
             },
-            { key: "desc", header: "Description", width: "2fr", render: (ex) => <strong>{ex.description}</strong> },
-            { key: "amt", header: "Amount", width: "1fr", render: (ex) => <strong>{ex.amount.toFixed(2)} ETB</strong> },
+            { key: "desc", header: t.colDescription, width: "2fr", render: (ex) => <strong>{ex.description}</strong> },
+            { key: "amt", header: t.colAmount, width: "1fr", render: (ex) => <strong>{ex.amount.toFixed(2)} ETB</strong> },
           ]}
         />
 
