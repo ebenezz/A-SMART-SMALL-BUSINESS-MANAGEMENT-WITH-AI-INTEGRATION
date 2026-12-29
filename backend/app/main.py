@@ -5,6 +5,7 @@ import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
+from urllib.parse import urlparse
 import httpx
 from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -69,6 +70,9 @@ SHOW_DEMO_RESET_CODE = os.environ.get("SHOW_DEMO_RESET_CODE", "true").lower() ==
 _raw_supa_url = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
 if _raw_supa_url and not _raw_supa_url.startswith(("http://", "https://")):
     _raw_supa_url = f"https://{_raw_supa_url}"
+if _raw_supa_url:
+    _parsed_supa = urlparse(_raw_supa_url)
+    _raw_supa_url = f"{_parsed_supa.scheme}://{_parsed_supa.netloc}"
 SUPABASE_URL = _raw_supa_url
 SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
 SUPABASE_BUCKET = os.environ.get("SUPABASE_BUCKET", "product-images").strip()
