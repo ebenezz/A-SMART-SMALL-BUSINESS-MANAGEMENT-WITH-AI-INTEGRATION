@@ -369,8 +369,11 @@ def upload_product_image(
                 content=content,
                 timeout=20.0,
             )
-        except httpx.HTTPError as exc:
-            raise HTTPException(status_code=502, detail=f"Supabase storage request failed: {exc}")
+        except Exception as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Supabase storage upload failed (check SUPABASE_URL): {exc}",
+            )
         if res.status_code >= 400:
             raise HTTPException(status_code=502, detail=f"Supabase upload failed ({res.status_code}): {res.text}")
         return {"image_url": f"{SUPABASE_URL}/storage/v1/object/public/{SUPABASE_BUCKET}/{filename}"}
