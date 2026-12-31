@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { AlertTriangle, Clock, Search, ShoppingBag, ShoppingCart } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertTriangle, Clock, PauseCircle, Search, ShoppingBag, ShoppingCart } from "lucide-react";
 import { CheckoutModal } from "../components/modals/CheckoutModal";
 import { CreateReportModal } from "../components/modals/CreateReportModal";
+import { HeldCartsModal, type HeldCart } from "../components/modals/HeldCartsModal";
 import { ReceiptModal } from "../components/modals/ReceiptModal";
 import { ShiftSummaryModal } from "../components/modals/ShiftSummaryModal";
 import { translations, type Lang } from "../i18n";
@@ -27,11 +28,66 @@ export function PosPage({
 }) {
   const t = translations[lang];
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [heldCarts, setHeldCarts] = useState<HeldCart[]>(() => {
+    try {
+      const raw = localStorage.getItem("sbms_held_carts");
+      return raw ? (JSON.parse(raw) as HeldCart[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [showCheckout, setShowCheckout] = useState(false);
+  const [showHeldCarts, setShowHeldCarts] = useState(false);
   const [receipt, setReceipt] = useState<Sale | null>(null);
   const [showShift, setShowShift] = useState(false);
   const [showLowStockReport, setShowLowStockReport] = useState(false);
   const [category, setCategory] = useState("All");
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("sbms_held_carts", JSON.stringify(heldCarts));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [heldCarts]);
+
+  const holdCurrentCart = (note = "") => {
+    if (cart.length === 0) return;
+    const entry: HeldCart = {
+      id: `${Date.now()}`,
+      note,
+      heldAt: new Date().toISOString(),
+      items: cart,
+    };
+    setHeldCarts((prev) => [entry, ...prev]);
+    setCart([]);
+    setShowCheckout(false);
+  };
+
+  const resumeHeldCart = (id: string) => {
+    const target = heldCarts.find((h) => h.id === id);
+    if (!target) return;
+    if (cart.length > 0) {
+      const autoHeld: HeldCart = {
+        id: `${Date.now()}`,
+        note: "Auto-parked",
+        heldAt: new Date().toISOString(),
+        items: cart,
+      };
+      setHeldCarts((prev) => [autoHeld, ...prev.filter((h) => h.id !== id)]);
+    } else {
+      setHeldCarts((prev) => prev.filter((h) => h.id !== id));
+    }
+    const clamped = target.items
+      .map((it) => {
+        const latest = products.find((p) => p.id === it.product.id) ?? it.product;
+        const qty = Math.min(it.quantity, latest.stock_qty);
+        return qty > 0 ? { product: latest, quantity: qty } : null;
+      })
+      .filter((x): x is CartItem => x !== null);
+    setCart(clamped);
+    setShowHeldCarts(false);
+  };
 
   const categories = ["All", ...Array.from(new Set(products.map((p) => p.category)))];
   const visibleProducts = category === "All" ? products : products.filter((p) => p.category === category);
@@ -86,6 +142,18 @@ export function PosPage({
           <button type="button" className="btn btn-secondary" onClick={() => setShowShift(true)}>
             <Clock size={15} /> {t.myShift}
           </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setShowHeldCarts(true)}
+          >
+            <PauseCircle size={15} /> {t.heldCarts} ({heldCarts.length})
+          </button>
+          {cart.length > 0 && (
+            <button type="button" className="btn btn-secondary" onClick={() => holdCurrentCart()}>
+              {t.holdCart}
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-primary"
@@ -164,6 +232,7 @@ export function PosPage({
           lang={lang}
           items={cart}
           onUpdateQty={updateCartQty}
+          onHoldCart={holdCurrentCart}
           onClose={() => setShowCheckout(false)}
           onCompleted={async (sale) => {
             setShowCheckout(false);
@@ -171,6 +240,15 @@ export function PosPage({
             setReceipt(sale);
             await onSaleComplete();
           }}
+        />
+      )}
+      {showHeldCarts && (
+        <HeldCartsModal
+          lang={lang}
+          heldCarts={heldCarts}
+          onResume={resumeHeldCart}
+          onDiscard={(id) => setHeldCarts((prev) => prev.filter((h) => h.id !== id))}
+          onClose={() => setShowHeldCarts(false)}
         />
       )}
       {receipt && <ReceiptModal sale={receipt} onClose={() => setReceipt(null)} />}

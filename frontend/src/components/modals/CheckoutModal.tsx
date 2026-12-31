@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Receipt, Trash2 } from "lucide-react";
+import { PauseCircle, Receipt, Trash2 } from "lucide-react";
 import { api } from "../../api";
 import { translations, type Lang } from "../../i18n";
 import type { Product, Sale } from "../../types";
@@ -10,18 +10,21 @@ export function CheckoutModal({
   lang,
   items,
   onUpdateQty,
+  onHoldCart,
   onClose,
   onCompleted,
 }: {
   lang: Lang;
   items: { product: Product; quantity: number }[];
   onUpdateQty: (productId: number, qty: number) => void;
+  onHoldCart?: (note: string) => void;
   onClose: () => void;
   onCompleted: (sale: Sale) => Promise<void>;
 }) {
   const t = translations[lang];
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "telebirr" | "bank_transfer">("cash");
   const [discount, setDiscount] = useState("0");
+  const [holdNote, setHoldNote] = useState("");
   const [err, setErr] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -132,7 +135,25 @@ export function CheckoutModal({
           </div>
         </div>
 
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
+        {onHoldCart && (
+          <input
+            className="input"
+            placeholder={t.holdNotePlaceholder}
+            value={holdNote}
+            onChange={(e) => setHoldNote(e.target.value)}
+          />
+        )}
+
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", flexWrap: "wrap" }}>
+          {onHoldCart && items.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => onHoldCart(holdNote.trim())}
+            >
+              <PauseCircle size={15} /> {t.holdCart}
+            </button>
+          )}
           <button type="button" className="btn btn-secondary" onClick={onClose}>
             Add More Items
           </button>
