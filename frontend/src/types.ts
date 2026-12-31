@@ -162,10 +162,35 @@ export interface OwnerOverview {
 
 export interface NotificationItem {
   id: string;
-  type: "low_stock" | "ai_reorder";
+  type: "low_stock" | "ai_reorder" | "staff_report";
   title: string;
   message: string;
   target_tab: string;
+}
+
+export type StaffReportType = "low_stock" | "void_request" | "damaged_stock" | "shift_note" | "general";
+export type StaffReportTarget = "all" | "owner" | "inventory_manager" | "cashier";
+export type StaffReportStatus = "open" | "acknowledged" | "resolved" | "rejected";
+
+export interface StaffReport {
+  id: number;
+  sender_id: number;
+  sender_name: string;
+  sender_role: Role;
+  target_role: StaffReportTarget;
+  report_type: StaffReportType;
+  title: string;
+  message: string;
+  product_id: number | null;
+  product_name: string | null;
+  sale_id: number | null;
+  receipt_no: string | null;
+  status: StaffReportStatus;
+  resolution_note: string | null;
+  resolved_by: number | null;
+  resolver_name: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface BusinessSettings {

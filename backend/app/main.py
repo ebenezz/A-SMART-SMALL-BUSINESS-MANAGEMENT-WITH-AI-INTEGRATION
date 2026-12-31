@@ -18,7 +18,7 @@ from .auth import create_access_token, get_current_user, hash_password, require_
 from .database import DB_PATH, IS_SQLITE, get_db
 from .finance import compute_pnl, export_pnl_csv, export_pnl_pdf
 from .forecasting import generate_weekly_forecasts, invalidate_forecast_cache, retrain_demand_model
-from .models import AuditLog, BusinessSettings, Expense, PasswordResetCode, Product, Sale, SaleItem, StockPurchase, Supplier, User
+from .models import AuditLog, BusinessSettings, Expense, PasswordResetCode, Product, Sale, SaleItem, StaffReport, StockPurchase, Supplier, User
 from .schemas import (
     AuditLogOut,
     BusinessSettingsOut,
@@ -36,6 +36,9 @@ from .schemas import (
     SaleCreate,
     SaleItemOut,
     SaleOut,
+    StaffReportCreate,
+    StaffReportOut,
+    StaffReportUpdateStatus,
     StockInRequest,
     StockPurchaseOut,
     SupplierCreate,
@@ -585,6 +588,17 @@ def get_my_shift_summary(
     }
 
 
+def _void_sale_record(db: Session, sale: Sale, actor: User) -> None:
+    """Restore stock and mark a completed sale as voided."""
+    if sale.status == "voided":
+        raise HTTPException(status_code=400, detail="Sale is already voided")
+    for it in sale.items:
+        if it.product:
+            it.product.stock_qty += it.quantity
+    sale.status = "voided"
+    log_audit(db, actor.id, "VOID_SALE", "sale", sale.id, f"Voided {sale.receipt_no}")
+
+
 @app.post("/api/sales/{sale_id}/void", response_model=SaleOut)
 def void_sale(
     sale_id: int,
@@ -599,14 +613,7 @@ def void_sale(
     )
     if not sale:
         raise HTTPException(status_code=404, detail="Sale not found")
-    if sale.status == "voided":
-        raise HTTPException(status_code=400, detail="Sale is already voided")
-
-    for it in sale.items:
-        if it.product:
-            it.product.stock_qty += it.quantity
-    sale.status = "voided"
-    log_audit(db, current_user.id, "VOID_SALE", "sale", sale.id, f"Voided {sale.receipt_no}")
+    _void_sale_record(db, sale, current_user)
     db.commit()
     db.refresh(sale)
     invalidate_forecast_cache()
@@ -814,7 +821,186 @@ def get_notifications(
                         "target_tab": "forecast",
                     }
                 )
+
+    reports_q = (
+        db.query(StaffReport)
+        .options(joinedload(StaffReport.sender))
+        .filter(
+            StaffReport.status == "open",
+            StaffReport.sender_id != current_user.id,
+        )
+    )
+    if current_user.role != "owner":
+        reports_q = reports_q.filter(
+            or_(StaffReport.target_role == "all", StaffReport.target_role == current_user.role)
+        )
+    open_reports = reports_q.order_by(StaffReport.created_at.desc()).limit(15).all()
+    for r in open_reports:
+        sender_label = r.sender.full_name if r.sender else "Staff"
+        items.append(
+            {
+                "id": f"report-{r.id}",
+                "type": "staff_report",
+                "title": f"{sender_label}: {r.title}",
+                "message": r.message[:90],
+                "target_tab": "reports",
+            }
+        )
     return {"unread_count": len(items), "notifications": items}
+
+
+# --- Internal Staff Communication & Issue Reporting ---
+
+def _serialize_report(r: StaffReport) -> StaffReportOut:
+    return StaffReportOut(
+        id=r.id,
+        sender_id=r.sender_id,
+        sender_name=r.sender.full_name if r.sender else "Unknown",
+        sender_role=r.sender.role if r.sender else "cashier",
+        target_role=r.target_role,
+        report_type=r.report_type,
+        title=r.title,
+        message=r.message,
+        product_id=r.product_id,
+        product_name=r.product.name_en if r.product else None,
+        sale_id=r.sale_id,
+        receipt_no=r.sale.receipt_no if r.sale else None,
+        status=r.status,
+        resolution_note=r.resolution_note,
+        resolved_by=r.resolved_by,
+        resolver_name=r.resolver.full_name if r.resolver else None,
+        created_at=r.created_at,
+        updated_at=r.updated_at,
+    )
+
+
+@app.get("/api/reports", response_model=List[StaffReportOut])
+def list_staff_reports(
+    status_filter: Optional[str] = Query(default=None),
+    report_type: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    q = db.query(StaffReport).options(
+        joinedload(StaffReport.sender),
+        joinedload(StaffReport.resolver),
+        joinedload(StaffReport.product),
+        joinedload(StaffReport.sale),
+    )
+    if current_user.role != "owner":
+        q = q.filter(
+            or_(
+                StaffReport.sender_id == current_user.id,
+                StaffReport.target_role == "all",
+                StaffReport.target_role == current_user.role,
+            )
+        )
+    if status_filter:
+        q = q.filter(StaffReport.status == status_filter)
+    if report_type:
+        q = q.filter(StaffReport.report_type == report_type)
+    reports = q.order_by(StaffReport.created_at.desc()).limit(200).all()
+    return [_serialize_report(r) for r in reports]
+
+
+@app.post("/api/reports", response_model=StaffReportOut, status_code=status.HTTP_201_CREATED)
+def create_staff_report(
+    payload: StaffReportCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if payload.product_id is not None:
+        prod = db.query(Product).filter(Product.id == payload.product_id).first()
+        if not prod:
+            raise HTTPException(status_code=404, detail="Referenced product not found")
+    if payload.sale_id is not None:
+        sale = db.query(Sale).filter(Sale.id == payload.sale_id).first()
+        if not sale:
+            raise HTTPException(status_code=404, detail="Referenced sale not found")
+
+    report = StaffReport(
+        sender_id=current_user.id,
+        target_role=payload.target_role,
+        report_type=payload.report_type,
+        title=payload.title.strip(),
+        message=payload.message.strip(),
+        product_id=payload.product_id,
+        sale_id=payload.sale_id,
+        status="open",
+    )
+    db.add(report)
+    db.flush()
+    log_audit(
+        db,
+        current_user.id,
+        "CREATE_REPORT",
+        "staff_report",
+        report.id,
+        f"{report.report_type} -> {report.target_role}: {report.title}",
+    )
+    db.commit()
+    db.refresh(report)
+    loaded = (
+        db.query(StaffReport)
+        .options(
+            joinedload(StaffReport.sender),
+            joinedload(StaffReport.resolver),
+            joinedload(StaffReport.product),
+            joinedload(StaffReport.sale),
+        )
+        .filter(StaffReport.id == report.id)
+        .first()
+    )
+    return _serialize_report(loaded)  # type: ignore[arg-type]
+
+
+@app.patch("/api/reports/{report_id}/status", response_model=StaffReportOut)
+def update_staff_report_status(
+    report_id: int,
+    payload: StaffReportUpdateStatus,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    report = (
+        db.query(StaffReport)
+        .options(
+            joinedload(StaffReport.sender),
+            joinedload(StaffReport.resolver),
+            joinedload(StaffReport.product),
+            joinedload(StaffReport.sale).joinedload(Sale.items).joinedload(SaleItem.product),
+        )
+        .filter(StaffReport.id == report_id)
+        .first()
+    )
+    if not report:
+        raise HTTPException(status_code=404, detail="Report not found")
+
+    if current_user.role == "cashier" and report.target_role not in ("all", "cashier"):
+        raise HTTPException(status_code=403, detail="Only managers or owners can update this report")
+
+    if payload.approve_void:
+        if current_user.role != "owner":
+            raise HTTPException(status_code=403, detail="Only the owner can approve a sale void")
+        if not report.sale:
+            raise HTTPException(status_code=400, detail="This report has no linked sale to void")
+        _void_sale_record(db, report.sale, current_user)
+        invalidate_forecast_cache()
+
+    report.status = payload.status
+    report.resolution_note = payload.resolution_note.strip() if payload.resolution_note else report.resolution_note
+    report.resolved_by = current_user.id
+    report.updated_at = datetime.now(timezone.utc)
+    log_audit(
+        db,
+        current_user.id,
+        "UPDATE_REPORT",
+        "staff_report",
+        report.id,
+        f"Status -> {payload.status}" + (" (void approved)" if payload.approve_void else ""),
+    )
+    db.commit()
+    db.refresh(report)
+    return _serialize_report(report)
 
 
 @app.get("/api/settings", response_model=BusinessSettingsOut)

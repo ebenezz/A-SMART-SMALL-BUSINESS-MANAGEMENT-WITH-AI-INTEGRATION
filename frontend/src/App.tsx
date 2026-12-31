@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageSquareWarning,
   Package,
   ReceiptText,
   Search,
@@ -31,6 +32,7 @@ import { InventoryPage } from "./pages/InventoryPage";
 import { LoginPage } from "./pages/LoginPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PosPage } from "./pages/PosPage";
+import { ReportsPage } from "./pages/ReportsPage";
 import { SalesHistoryPage } from "./pages/SalesHistoryPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SuppliersPage } from "./pages/SuppliersPage";
@@ -48,6 +50,7 @@ type Tab =
   | "team"
   | "audit"
   | "sales"
+  | "reports"
   | "settings";
 
 function defaultTabForRole(role: User["role"]): Tab {
@@ -207,6 +210,7 @@ export default function App() {
     { id: "expenses", label: t.expensesTab, icon: <ReceiptText size={18} />, visible: isOwner },
     { id: "team", label: t.teamTab, icon: <Users size={18} />, visible: isOwner },
     { id: "audit", label: t.auditLogsTab, icon: <ShieldCheck size={18} />, visible: isOwner },
+    { id: "reports", label: t.reportsTab, icon: <MessageSquareWarning size={18} />, visible: true },
     { id: "settings", label: t.settingsTab, icon: <Settings size={18} />, visible: isOwner },
   ];
   const visibleNav = navItems.filter((item) => item.visible);
@@ -443,7 +447,23 @@ export default function App() {
           />
         )}
         {tab === "sales" && (
-          <SalesHistoryPage lang={lang} isOwner={isOwner} onVoided={loadProducts} />
+          <SalesHistoryPage
+            lang={lang}
+            isOwner={isOwner}
+            onVoided={loadProducts}
+            onReportCreated={loadNotifications}
+          />
+        )}
+        {tab === "reports" && (
+          <ReportsPage
+            lang={lang}
+            user={user}
+            products={products}
+            onChanged={async () => {
+              await loadProducts();
+              await loadNotifications();
+            }}
+          />
         )}
         {tab === "inventory" && canManageInventory && (
           <InventoryPage

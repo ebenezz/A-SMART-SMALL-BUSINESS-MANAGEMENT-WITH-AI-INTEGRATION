@@ -9,6 +9,9 @@ import type {
   Product,
   Sale,
   ShiftSummary,
+  StaffReport,
+  StaffReportTarget,
+  StaffReportType,
   Supplier,
   User,
 } from "./types";
@@ -186,6 +189,33 @@ export const api = {
     }),
   getNotifications: () =>
     request<{ unread_count: number; notifications: NotificationItem[] }>("/api/notifications"),
+  getReports: (statusFilter?: string, reportType?: string) => {
+    const params = new URLSearchParams();
+    if (statusFilter && statusFilter !== "all") params.set("status_filter", statusFilter);
+    if (reportType && reportType !== "all") params.set("report_type", reportType);
+    const qs = params.toString();
+    return request<StaffReport[]>(`/api/reports${qs ? `?${qs}` : ""}`);
+  },
+  createReport: (payload: {
+    target_role: StaffReportTarget;
+    report_type: StaffReportType;
+    title: string;
+    message: string;
+    product_id?: number | null;
+    sale_id?: number | null;
+  }) =>
+    request<StaffReport>("/api/reports", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateReportStatus: (
+    reportId: number,
+    payload: { status: "acknowledged" | "resolved" | "rejected"; resolution_note?: string; approve_void?: boolean }
+  ) =>
+    request<StaffReport>(`/api/reports/${reportId}/status`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
   getSettings: () => request<BusinessSettings>("/api/settings"),
   updateSettings: (payload: Partial<BusinessSettings>) =>
     request<BusinessSettings>("/api/settings", { method: "PATCH", body: JSON.stringify(payload) }),

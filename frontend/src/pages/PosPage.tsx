@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Clock, Search, ShoppingBag, ShoppingCart } from "lucide-react";
+import { AlertTriangle, Clock, Search, ShoppingBag, ShoppingCart } from "lucide-react";
 import { CheckoutModal } from "../components/modals/CheckoutModal";
+import { CreateReportModal } from "../components/modals/CreateReportModal";
 import { ReceiptModal } from "../components/modals/ReceiptModal";
 import { ShiftSummaryModal } from "../components/modals/ShiftSummaryModal";
 import { translations, type Lang } from "../i18n";
@@ -29,6 +30,7 @@ export function PosPage({
   const [showCheckout, setShowCheckout] = useState(false);
   const [receipt, setReceipt] = useState<Sale | null>(null);
   const [showShift, setShowShift] = useState(false);
+  const [showLowStockReport, setShowLowStockReport] = useState(false);
   const [category, setCategory] = useState("All");
 
   const categories = ["All", ...Array.from(new Set(products.map((p) => p.category)))];
@@ -78,6 +80,9 @@ export function PosPage({
               onChange={(e) => onSearchChange(e.target.value)}
             />
           </div>
+          <button type="button" className="btn btn-secondary" onClick={() => setShowLowStockReport(true)}>
+            <AlertTriangle size={15} /> {t.reportLowStock}
+          </button>
           <button type="button" className="btn btn-secondary" onClick={() => setShowShift(true)}>
             <Clock size={15} /> {t.myShift}
           </button>
@@ -170,6 +175,16 @@ export function PosPage({
       )}
       {receipt && <ReceiptModal sale={receipt} onClose={() => setReceipt(null)} />}
       {showShift && <ShiftSummaryModal lang={lang} onClose={() => setShowShift(false)} />}
+      {showLowStockReport && (
+        <CreateReportModal
+          lang={lang}
+          products={products}
+          initialType="low_stock"
+          initialTarget="inventory_manager"
+          onClose={() => setShowLowStockReport(false)}
+          onCreated={onSaleComplete}
+        />
+      )}
     </>
   );
 }

@@ -171,3 +171,28 @@ class PasswordResetCode(Base):
     used: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class StaffReport(Base):
+    """Internal staff communication, low-stock alerts, and void requests."""
+
+    __tablename__ = "staff_reports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    sender_id: Mapped[int] = mapped_column(Integer, ForeignKey(USERS_ID_FK), nullable=False)
+    target_role: Mapped[str] = mapped_column(String(30), nullable=False, default="all")
+    report_type: Mapped[str] = mapped_column(String(30), nullable=False, default="general")
+    title: Mapped[str] = mapped_column(String(150), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    product_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("products.id"), nullable=True)
+    sale_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("sales.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="open")
+    resolution_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    resolved_by: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey(USERS_ID_FK), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    sender = relationship("User", foreign_keys=[sender_id])
+    resolver = relationship("User", foreign_keys=[resolved_by])
+    product = relationship("Product")
+    sale = relationship("Sale")

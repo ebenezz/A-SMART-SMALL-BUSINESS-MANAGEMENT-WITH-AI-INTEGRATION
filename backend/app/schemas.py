@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import List, Optional
+from typing import List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -217,3 +217,39 @@ class BusinessSettingsUpdate(BaseModel):
     address: Optional[str] = None
     default_safety_pct: Optional[int] = Field(default=None, ge=5, le=100)
     auto_lock_minutes: Optional[int] = Field(default=None, ge=0, le=120)
+
+
+class StaffReportCreate(BaseModel):
+    target_role: Literal["all", "owner", "inventory_manager", "cashier"] = "all"
+    report_type: Literal["low_stock", "void_request", "damaged_stock", "shift_note", "general"] = "general"
+    title: str = Field(min_length=2, max_length=150)
+    message: str = Field(min_length=2, max_length=1000)
+    product_id: Optional[int] = None
+    sale_id: Optional[int] = None
+
+
+class StaffReportUpdateStatus(BaseModel):
+    status: Literal["acknowledged", "resolved", "rejected"]
+    resolution_note: Optional[str] = Field(default=None, max_length=500)
+    approve_void: bool = False
+
+
+class StaffReportOut(BaseModel):
+    id: int
+    sender_id: int
+    sender_name: str
+    sender_role: str
+    target_role: str
+    report_type: str
+    title: str
+    message: str
+    product_id: Optional[int]
+    product_name: Optional[str]
+    sale_id: Optional[int]
+    receipt_no: Optional[str]
+    status: str
+    resolution_note: Optional[str]
+    resolved_by: Optional[int]
+    resolver_name: Optional[str]
+    created_at: datetime
+    updated_at: datetime

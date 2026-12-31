@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Printer, Search } from "lucide-react";
+import { AlertTriangle, Printer, Search } from "lucide-react";
 import { api } from "../api";
 import { CustomSelect } from "../components/CustomUI";
 import { Pagination } from "../components/Pagination";
 import { PillTable } from "../components/PillTable";
 import { ConfirmModal } from "../components/modals/ConfirmModal";
+import { CreateReportModal } from "../components/modals/CreateReportModal";
 import { translations, type Lang } from "../i18n";
 import type { Sale } from "../types";
 
@@ -14,10 +15,12 @@ export function SalesHistoryPage({
   lang,
   isOwner,
   onVoided,
+  onReportCreated,
 }: {
   lang: Lang;
   isOwner: boolean;
   onVoided: () => Promise<void>;
+  onReportCreated?: () => Promise<void>;
 }) {
   const t = translations[lang];
   const [sales, setSales] = useState<Sale[]>([]);
@@ -27,6 +30,7 @@ export function SalesHistoryPage({
   const [page, setPage] = useState(1);
   const [selectedSale, setSelectedSale] = useState<Sale | null>(null);
   const [confirmVoid, setConfirmVoid] = useState(false);
+  const [requestVoidSale, setRequestVoidSale] = useState<Sale | null>(null);
 
   const load = async () => {
     const data = await api.getSales(200);
@@ -190,6 +194,15 @@ export function SalesHistoryPage({
                 {t.voidSale}
               </button>
             )}
+            {!isOwner && selectedSale.status === "completed" && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setRequestVoidSale(selectedSale)}
+              >
+                <AlertTriangle size={15} /> {t.requestVoid}
+              </button>
+            )}
           </div>
         )}
       </aside>
@@ -205,6 +218,21 @@ export function SalesHistoryPage({
             await api.voidSale(selectedSale.id);
             await load();
             await onVoided();
+          }}
+        />
+      )}
+
+      {requestVoidSale && (
+        <CreateReportModal
+          lang={lang}
+          products={[]}
+          initialType="void_request"
+          initialTarget="owner"
+          initialSaleId={requestVoidSale.id}
+          initialTitle={`${t.voidRequest}: ${requestVoidSale.receipt_no}`}
+          onClose={() => setRequestVoidSale(null)}
+          onCreated={async () => {
+            if (onReportCreated) await onReportCreated();
           }}
         />
       )}
