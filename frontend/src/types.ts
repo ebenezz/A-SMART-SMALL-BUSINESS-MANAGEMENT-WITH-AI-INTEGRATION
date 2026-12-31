@@ -4,6 +4,7 @@ export interface User {
   id: number;
   username: string;
   full_name: string;
+  email?: string | null;
   role: Role;
   is_active: boolean;
 }
@@ -131,6 +132,20 @@ export interface Supplier {
   address: string | null;
 }
 
+export interface CashierShift {
+  id: number;
+  cashier_id: number;
+  cashier_name: string;
+  opening_cash: number;
+  closing_cash: number | null;
+  expected_cash: number | null;
+  variance: number | null;
+  notes: string | null;
+  status: "open" | "closed";
+  opened_at: string;
+  closed_at: string | null;
+}
+
 export interface ShiftSummary {
   cashier_name: string;
   date: string;
@@ -141,6 +156,8 @@ export interface ShiftSummary {
     telebirr: number;
     bank_transfer: number;
   };
+  active_shift?: CashierShift | null;
+  last_closed_shift?: CashierShift | null;
 }
 
 export interface OwnerOverview {

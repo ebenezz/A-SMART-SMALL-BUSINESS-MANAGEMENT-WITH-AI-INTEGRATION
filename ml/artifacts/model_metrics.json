@@ -13,8 +13,8 @@
   "train_samples": 624,
   "test_samples": 112,
   "total_samples": 736,
-  "test_mae": 2.93,
-  "test_mape": 713.1,
-  "baseline_ma_mae": 1.25,
-  "trained_at": "2026-12-31T11:11:25.247114+00:00"
+  "test_mae": 2.17,
+  "test_mape": 88.7,
+  "baseline_ma_mae": 1.99,
+  "trained_at": "2026-12-31T13:40:44.706230+00:00"
 }

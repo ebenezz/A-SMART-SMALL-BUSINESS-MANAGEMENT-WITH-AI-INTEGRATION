@@ -12,6 +12,7 @@ class UserOut(BaseModel):
     id: int
     username: str
     full_name: str
+    email: Optional[str] = None
     role: str
     is_active: bool
 
@@ -28,6 +29,7 @@ class TokenResponse(BaseModel):
 class UserCreate(BaseModel):
     username: str = Field(min_length=3, max_length=50)
     full_name: str = Field(min_length=2, max_length=120)
+    email: Optional[str] = Field(default=None, max_length=120)
     role: str = Field(pattern="^(owner|inventory_manager|cashier)$")
     password: str = Field(min_length=4, max_length=100)
 
@@ -182,6 +184,7 @@ class AuditLogOut(BaseModel):
 
 class ProfileUpdate(BaseModel):
     full_name: str = Field(min_length=2, max_length=120)
+    email: Optional[str] = Field(default=None, max_length=120)
 
 
 class ChangePasswordRequest(BaseModel):
@@ -253,3 +256,26 @@ class StaffReportOut(BaseModel):
     resolver_name: Optional[str]
     created_at: datetime
     updated_at: datetime
+
+
+class ShiftOpenRequest(BaseModel):
+    opening_cash: float = Field(ge=0)
+
+
+class ShiftCloseRequest(BaseModel):
+    closing_cash: float = Field(ge=0)
+    notes: Optional[str] = Field(default=None, max_length=500)
+
+
+class CashierShiftOut(BaseModel):
+    id: int
+    cashier_id: int
+    cashier_name: str
+    opening_cash: float
+    closing_cash: Optional[float]
+    expected_cash: Optional[float]
+    variance: Optional[float]
+    notes: Optional[str]
+    status: str
+    opened_at: datetime
+    closed_at: Optional[datetime]

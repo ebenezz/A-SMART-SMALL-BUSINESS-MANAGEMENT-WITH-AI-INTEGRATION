@@ -168,10 +168,18 @@ def _ensure_product_image_column(db: Session) -> None:
         db.commit()
 
 
+def _ensure_user_email_column(db: Session) -> None:
+    cols = [c["name"] for c in inspect(engine).get_columns("users")]
+    if "email" not in cols:
+        db.execute(text("ALTER TABLE users ADD COLUMN email VARCHAR(120)"))
+        db.commit()
+
+
 def init_and_seed() -> None:
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
+        _ensure_user_email_column(db)
         _ensure_product_image_column(db)
         seed_database(db)
     finally:

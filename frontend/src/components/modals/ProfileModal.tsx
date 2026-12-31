@@ -19,6 +19,7 @@ export function ProfileModal({
   const t = translations[lang];
   const [subTab, setSubTab] = useState<"profile" | "password">("profile");
   const [fullName, setFullName] = useState(user.full_name);
+  const [email, setEmail] = useState(user.email || "");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -33,7 +34,7 @@ export function ProfileModal({
       return;
     }
     setErrors({});
-    const updated = await api.updateProfile(fullName.trim());
+    const updated = await api.updateProfile(fullName.trim(), email.trim() || null);
     onUserUpdated(updated);
     setSuccessMsg("Profile updated.");
   };
@@ -80,6 +81,15 @@ export function ProfileModal({
             </FormField>
             <FormField label={t.fullName} error={errors.fullName}>
               <input className={`input ${errors.fullName ? "has-error" : ""}`} value={fullName} onChange={(e) => setFullName(e.target.value)} />
+            </FormField>
+            <FormField label={t.colEmail}>
+              <input
+                type="email"
+                className="input"
+                placeholder="name@gmail.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
             </FormField>
             <FormField label={t.colRole}>
               <input className="input" value={user.role.replace("_", " ")} disabled />

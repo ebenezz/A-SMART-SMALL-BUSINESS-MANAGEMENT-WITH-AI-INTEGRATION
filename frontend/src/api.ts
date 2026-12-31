@@ -1,6 +1,7 @@
 import type {
   AuditLog,
   BusinessSettings,
+  CashierShift,
   Expense,
   ForecastResponse,
   NotificationItem,
@@ -149,6 +150,16 @@ export const api = {
     }),
   getSales: (limit = 30) => request<Sale[]>(`/api/sales?limit=${limit}`),
   getMyShift: () => request<ShiftSummary>("/api/sales/my-shift"),
+  openShift: (opening_cash: number) =>
+    request<CashierShift>("/api/sales/shift/open", {
+      method: "POST",
+      body: JSON.stringify({ opening_cash }),
+    }),
+  closeShift: (closing_cash: number, notes?: string) =>
+    request<CashierShift>("/api/sales/shift/close", {
+      method: "POST",
+      body: JSON.stringify({ closing_cash, notes }),
+    }),
   voidSale: (saleId: number) =>
     request<Sale>(`/api/sales/${saleId}/void`, {
       method: "POST",
@@ -170,18 +181,21 @@ export const api = {
     request<User>(`/api/users/${userId}/toggle-active`, { method: "PATCH" }),
   getAuditLogs: (limit = 40) => request<AuditLog[]>(`/api/audit-logs?limit=${limit}`),
   getOverview: () => request<OwnerOverview>("/api/dashboard/overview"),
-  updateProfile: (full_name: string) =>
-    request<User>("/api/auth/profile", { method: "PATCH", body: JSON.stringify({ full_name }) }),
+  updateProfile: (full_name: string, email?: string | null) =>
+    request<User>("/api/auth/profile", { method: "PATCH", body: JSON.stringify({ full_name, email }) }),
   changePassword: (current_password: string, new_password: string) =>
     request<{ status: string }>("/api/auth/change-password", {
       method: "POST",
       body: JSON.stringify({ current_password, new_password }),
     }),
   forgotPassword: (username: string) =>
-    request<{ status: string; demo_code: string; expires_in_minutes: number }>("/api/auth/forgot-password", {
-      method: "POST",
-      body: JSON.stringify({ username }),
-    }),
+    request<{ status: string; demo_code?: string; sent_to?: string; expires_in_minutes: number }>(
+      "/api/auth/forgot-password",
+      {
+        method: "POST",
+        body: JSON.stringify({ username }),
+      }
+    ),
   resetPassword: (username: string, code: string, new_password: string) =>
     request<{ status: string }>("/api/auth/reset-password", {
       method: "POST",

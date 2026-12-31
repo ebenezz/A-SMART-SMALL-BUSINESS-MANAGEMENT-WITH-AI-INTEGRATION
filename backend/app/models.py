@@ -19,6 +19,7 @@ class User(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     username: Mapped[str] = mapped_column(String(50), unique=True, nullable=False, index=True)
     full_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    email: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
     role: Mapped[str] = mapped_column(String(30), nullable=False, default="cashier")
     password_hash: Mapped[str] = mapped_column(String(256), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -196,3 +197,22 @@ class StaffReport(Base):
     resolver = relationship("User", foreign_keys=[resolved_by])
     product = relationship("Product")
     sale = relationship("Sale")
+
+
+class CashierShift(Base):
+    """Cashier shift open/close log with cash drawer reconciliation."""
+
+    __tablename__ = "cashier_shifts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    cashier_id: Mapped[int] = mapped_column(Integer, ForeignKey(USERS_ID_FK), nullable=False)
+    opening_cash: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    closing_cash: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    expected_cash: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    variance: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="open")
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    closed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    cashier = relationship("User")

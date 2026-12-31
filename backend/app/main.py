@@ -1,9 +1,11 @@
 import json
 import os
 import random
+import smtplib
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 from typing import List, Optional
 from urllib.parse import urlparse
 import httpx
@@ -18,11 +20,12 @@ from .auth import create_access_token, get_current_user, hash_password, require_
 from .database import DB_PATH, IS_SQLITE, get_db
 from .finance import compute_pnl, export_pnl_csv, export_pnl_pdf
 from .forecasting import generate_weekly_forecasts, invalidate_forecast_cache, retrain_demand_model
-from .models import AuditLog, BusinessSettings, Expense, PasswordResetCode, Product, Sale, SaleItem, StaffReport, StockPurchase, Supplier, User
+from .models import AuditLog, BusinessSettings, CashierShift, Expense, PasswordResetCode, Product, Sale, SaleItem, StaffReport, StockPurchase, Supplier, User
 from .schemas import (
     AuditLogOut,
     BusinessSettingsOut,
     BusinessSettingsUpdate,
+    CashierShiftOut,
     ChangePasswordRequest,
     ExpenseCreate,
     ExpenseOut,
@@ -36,6 +39,8 @@ from .schemas import (
     SaleCreate,
     SaleItemOut,
     SaleOut,
+    ShiftCloseRequest,
+    ShiftOpenRequest,
     StaffReportCreate,
     StaffReportOut,
     StaffReportUpdateStatus,
@@ -79,6 +84,40 @@ if _raw_supa_url:
 SUPABASE_URL = _raw_supa_url
 SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
 SUPABASE_BUCKET = os.environ.get("SUPABASE_BUCKET", "product-images").strip()
+
+SMTP_HOST = os.environ.get("SMTP_HOST", "").strip()
+SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
+SMTP_USER = os.environ.get("SMTP_USER", "").strip()
+SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "").strip()
+SMTP_FROM = os.environ.get("SMTP_FROM", "").strip() or SMTP_USER
+
+
+def _mask_email(email: str) -> str:
+    local, _, domain = email.partition("@")
+    if len(local) <= 2:
+        return f"{local[0]}***@{domain}"
+    return f"{local[:2]}***@{domain}"
+
+
+def _send_otp_email(to_email: str, full_name: str, code: str) -> None:
+    msg = EmailMessage()
+    msg["Subject"] = "Smart Business System - Password Reset Code"
+    msg["From"] = SMTP_FROM
+    msg["To"] = to_email
+    msg.set_content(
+        f"Hello {full_name},\n\n"
+        f"Your 6-digit password reset code is: {code}\n\n"
+        f"This code expires in 15 minutes. If you did not request this, please ignore this email.\n"
+    )
+    if SMTP_PORT == 465:
+        with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=15) as server:
+            server.login(SMTP_USER, SMTP_PASSWORD)
+            server.send_message(msg)
+    else:
+        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as server:
+            server.starttls()
+            server.login(SMTP_USER, SMTP_PASSWORD)
+            server.send_message(msg)
 
 MIME_BY_EXT = {
     ".png": "image/png",
@@ -179,7 +218,10 @@ def update_profile(
     current_user: User = Depends(get_current_user),
 ):
     current_user.full_name = payload.full_name.strip()
-    log_audit(db, current_user.id, "UPDATE_PROFILE", "user", current_user.id, f"Updated name to {current_user.full_name}")
+    if payload.email is not None:
+        cleaned_email = payload.email.strip()
+        current_user.email = cleaned_email or None
+    log_audit(db, current_user.id, "UPDATE_PROFILE", "user", current_user.id, f"Updated profile for {current_user.full_name}")
     db.commit()
     db.refresh(current_user)
     return current_user
@@ -201,7 +243,15 @@ def change_password(
 
 @app.post("/api/auth/forgot-password")
 def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.username == payload.username.strip(), User.is_active.is_(True)).first()
+    ident = payload.username.strip()
+    user = (
+        db.query(User)
+        .filter(
+            or_(User.username == ident, User.email == ident),
+            User.is_active.is_(True),
+        )
+        .first()
+    )
     if not user:
         raise HTTPException(status_code=404, detail="Active user account not found")
     code = f"{random.randint(100000, 999999)}"
@@ -213,6 +263,24 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
     db.add(reset)
     log_audit(db, user.id, "FORGOT_PASSWORD", "user", user.id, "Generated recovery code")
     db.commit()
+
+    smtp_ready = bool(SMTP_HOST and SMTP_USER and SMTP_PASSWORD)
+    if smtp_ready:
+        if not user.email:
+            raise HTTPException(
+                status_code=400,
+                detail="No email address is set on this account. Update your profile email first.",
+            )
+        try:
+            _send_otp_email(user.email, user.full_name, code)
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Failed to send recovery email: {exc}") from exc
+        return {
+            "status": "code_sent",
+            "sent_to": _mask_email(user.email),
+            "expires_in_minutes": 15,
+        }
+
     resp: dict = {"status": "code_generated", "expires_in_minutes": 15}
     if SHOW_DEMO_RESET_CODE:
         resp["demo_code"] = code
@@ -221,7 +289,15 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
 
 @app.post("/api/auth/reset-password")
 def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.username == payload.username.strip(), User.is_active.is_(True)).first()
+    ident = payload.username.strip()
+    user = (
+        db.query(User)
+        .filter(
+            or_(User.username == ident, User.email == ident),
+            User.is_active.is_(True),
+        )
+        .first()
+    )
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     reset = (
@@ -265,6 +341,7 @@ def create_user(
     user = User(
         username=payload.username,
         full_name=payload.full_name,
+        email=payload.email.strip() if payload.email else None,
         role=payload.role,
         password_hash=hash_password(payload.password),
     )
@@ -561,6 +638,37 @@ def list_sales(
     return [serialize_sale(s) for s in sales]
 
 
+def _serialize_shift(s: CashierShift, expected_override: Optional[float] = None) -> CashierShiftOut:
+    return CashierShiftOut(
+        id=s.id,
+        cashier_id=s.cashier_id,
+        cashier_name=s.cashier.full_name if s.cashier else "Cashier",
+        opening_cash=s.opening_cash,
+        closing_cash=s.closing_cash,
+        expected_cash=expected_override if expected_override is not None else s.expected_cash,
+        variance=s.variance,
+        notes=s.notes,
+        status=s.status,
+        opened_at=s.opened_at,
+        closed_at=s.closed_at,
+    )
+
+
+def _cash_sales_since(db: Session, cashier_id: int, since: datetime) -> float:
+    since_utc = since if since.tzinfo else since.replace(tzinfo=timezone.utc)
+    total = (
+        db.query(func.coalesce(func.sum(Sale.total_amount), 0.0))
+        .filter(
+            Sale.cashier_id == cashier_id,
+            Sale.status == "completed",
+            Sale.payment_method == "cash",
+            Sale.created_at >= since_utc,
+        )
+        .scalar()
+    )
+    return round(float(total or 0.0), 2)
+
+
 @app.get("/api/sales/my-shift")
 def get_my_shift_summary(
     db: Session = Depends(get_db),
@@ -579,13 +687,120 @@ def get_my_shift_summary(
     by_method = {"cash": 0.0, "telebirr": 0.0, "bank_transfer": 0.0}
     for s in sales:
         by_method[s.payment_method] = round(by_method.get(s.payment_method, 0.0) + s.total_amount, 2)
+
+    active = (
+        db.query(CashierShift)
+        .options(joinedload(CashierShift.cashier))
+        .filter(CashierShift.cashier_id == current_user.id, CashierShift.status == "open")
+        .order_by(CashierShift.opened_at.desc())
+        .first()
+    )
+    active_out = None
+    if active:
+        expected = round(active.opening_cash + _cash_sales_since(db, current_user.id, active.opened_at), 2)
+        active_out = _serialize_shift(active, expected_override=expected)
+
+    last_closed = (
+        db.query(CashierShift)
+        .options(joinedload(CashierShift.cashier))
+        .filter(CashierShift.cashier_id == current_user.id, CashierShift.status == "closed")
+        .order_by(CashierShift.closed_at.desc())
+        .first()
+    )
+
     return {
         "cashier_name": current_user.full_name,
         "date": today_start.date().isoformat(),
         "transaction_count": len(sales),
         "total_sales": round(sum(s.total_amount for s in sales), 2),
         "by_payment_method": by_method,
+        "active_shift": active_out,
+        "last_closed_shift": _serialize_shift(last_closed) if last_closed else None,
     }
+
+
+@app.post("/api/sales/shift/open", response_model=CashierShiftOut, status_code=status.HTTP_201_CREATED)
+def open_cashier_shift(
+    payload: ShiftOpenRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    existing = (
+        db.query(CashierShift)
+        .filter(CashierShift.cashier_id == current_user.id, CashierShift.status == "open")
+        .first()
+    )
+    if existing:
+        raise HTTPException(status_code=400, detail="You already have an open shift. Close it first.")
+    shift = CashierShift(
+        cashier_id=current_user.id,
+        opening_cash=round(payload.opening_cash, 2),
+        status="open",
+    )
+    db.add(shift)
+    db.flush()
+    log_audit(db, current_user.id, "OPEN_SHIFT", "shift", shift.id, f"Opening cash: {shift.opening_cash:.2f} ETB")
+    db.commit()
+    db.refresh(shift)
+    shift.cashier = current_user
+    return _serialize_shift(shift, expected_override=shift.opening_cash)
+
+
+@app.post("/api/sales/shift/close", response_model=CashierShiftOut)
+def close_cashier_shift(
+    payload: ShiftCloseRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    shift = (
+        db.query(CashierShift)
+        .options(joinedload(CashierShift.cashier))
+        .filter(CashierShift.cashier_id == current_user.id, CashierShift.status == "open")
+        .order_by(CashierShift.opened_at.desc())
+        .first()
+    )
+    if not shift:
+        raise HTTPException(status_code=400, detail="No open shift found to close.")
+
+    cash_sales = _cash_sales_since(db, current_user.id, shift.opened_at)
+    expected = round(shift.opening_cash + cash_sales, 2)
+    closing = round(payload.closing_cash, 2)
+    variance = round(closing - expected, 2)
+
+    shift.closing_cash = closing
+    shift.expected_cash = expected
+    shift.variance = variance
+    shift.notes = payload.notes.strip() if payload.notes else None
+    shift.status = "closed"
+    shift.closed_at = datetime.now(timezone.utc)
+
+    log_audit(
+        db,
+        current_user.id,
+        "CLOSE_SHIFT",
+        "shift",
+        shift.id,
+        f"Expected {expected:.2f}, Counted {closing:.2f}, Variance {variance:+.2f} ETB",
+    )
+    db.commit()
+    db.refresh(shift)
+    return _serialize_shift(shift)
+
+
+@app.get("/api/sales/shifts", response_model=List[CashierShiftOut])
+def list_all_shifts(
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles("owner")),
+):
+    shifts = (
+        db.query(CashierShift)
+        .options(joinedload(CashierShift.cashier))
+        .order_by(CashierShift.opened_at.desc())
+        .limit(limit)
+        .all()
+    )
+    return [_serialize_shift(s) for s in shifts]
 
 
 def _void_sale_record(db: Session, sale: Sale, actor: User) -> None:
