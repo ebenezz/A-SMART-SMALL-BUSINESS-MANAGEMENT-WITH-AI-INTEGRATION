@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, BrainCircuit } from "lucide-react";
 import { api } from "../api";
+import { RoleCharts } from "../components/RoleCharts";
 import { PillTable } from "../components/PillTable";
 import { translations, type Lang } from "../i18n";
 import type { Insights, OwnerOverview } from "../types";
@@ -44,6 +45,8 @@ export function OverviewPage({
           </div>
         ))}
       </div>
+
+      <RoleCharts lang={lang} />
 
       <div className="split">
         <div className="stack">

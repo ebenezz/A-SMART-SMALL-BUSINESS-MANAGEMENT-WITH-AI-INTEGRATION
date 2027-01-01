@@ -30,6 +30,7 @@ import { FinancePage } from "./pages/FinancePage";
 import { ForecastPage } from "./pages/ForecastPage";
 import { InventoryPage } from "./pages/InventoryPage";
 import { LoginPage } from "./pages/LoginPage";
+import { RoleCharts } from "./components/RoleCharts";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PosPage } from "./pages/PosPage";
 import { ReportsPage } from "./pages/ReportsPage";
@@ -207,7 +208,7 @@ export default function App() {
   const navGroups: { title: string; items: NavItem[] }[] = [
     {
       title: "",
-      items: [{ id: "overview", label: t.overviewTab, icon: <LayoutDashboard size={18} />, visible: isOwner }],
+      items: [{ id: "overview", label: t.overviewTab, icon: <LayoutDashboard size={18} />, visible: true }],
     },
     {
       title: t.navSell,
@@ -350,6 +351,7 @@ export default function App() {
         </header>
 
       <main className="main-area">
+        {tab === "overview" && !isOwner && <RoleCharts lang={lang} />}
         {tab === "overview" && isOwner && (
           <OverviewPage lang={lang} onOpenForecast={() => goTo("forecast")} />
         )}

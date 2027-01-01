@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session, joinedload
 from .auth import create_access_token, get_current_user, hash_password, require_roles, verify_password
 from .database import DB_PATH, IS_SQLITE, get_db
 from .finance import compute_pnl, export_pnl_csv, export_pnl_pdf
+from .charts import overview_charts
 from .insights import slow_stock, unusual_activity
 from .forecasting import generate_weekly_forecasts, invalidate_forecast_cache, retrain_demand_model
 from .models import AuditLog, BusinessSettings, CashierShift, Expense, PasswordResetCode, Product, Sale, SaleItem, StaffReport, StockPurchase, Supplier, User
@@ -941,6 +942,15 @@ def retrain_forecast_model(
 ):
     metrics = retrain_demand_model()
     return {"status": "retrained", "model_info": metrics}
+
+
+@app.get("/api/dashboard/charts")
+def get_overview_charts(
+    tz: int = Query(default=180, ge=-720, le=840),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return overview_charts(db, current_user, tz)
 
 
 @app.get("/api/insights")

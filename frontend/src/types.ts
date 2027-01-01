@@ -237,3 +237,23 @@ export interface Insights {
     receipt_no?: string;
   }[];
 }
+
+export type OverviewCharts =
+  | {
+      role: "owner";
+      daily: { date: string; revenue: number; profit: number }[];
+      by_category: { label: string; value: number }[];
+      by_hour: { label: string; value: number }[];
+    }
+  | {
+      role: "inventory_manager";
+      days_left: { label: string; label_am: string; value: number }[];
+      units_by_category: { label: string; value: number }[];
+    }
+  | {
+      role: "cashier";
+      sales_count: number;
+      sales_total: number;
+      by_hour: { label: string; value: number }[];
+      by_payment: { label: string; value: number }[];
+    };
