@@ -9,7 +9,7 @@ import { CreateUserModal } from "../components/modals/CreateUserModal";
 import { translations, type Lang } from "../i18n";
 import type { User } from "../types";
 
-const PAGE_SIZE = 7;
+const PAGE_SIZE = 10;
 
 export function TeamPage({ lang }: { lang: Lang }) {
   const t = translations[lang];
@@ -17,7 +17,6 @@ export function TeamPage({ lang }: { lang: Lang }) {
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [page, setPage] = useState(1);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [showCreateUser, setShowCreateUser] = useState(false);
   const [confirmToggleUser, setConfirmToggleUser] = useState<User | null>(null);
 
@@ -40,15 +39,12 @@ export function TeamPage({ lang }: { lang: Lang }) {
 
   return (
     <>
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", flex: 1, minHeight: 0 }}>
-        <div className="page-header" style={{ marginBottom: 0 }}>
-          <h3 className="page-title">{t.teamTab}</h3>
-          <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
-              <Search size={15} color="var(--ink-muted)" />
+      <div className="stack">
+        <div className="toolbar">
+            <div className="search-box">
+              <Search size={15} />
               <input
                 className="input"
-                style={{ width: 200 }}
                 placeholder="Search name / username..."
                 value={search}
                 onChange={(e) => {
@@ -57,7 +53,7 @@ export function TeamPage({ lang }: { lang: Lang }) {
                 }}
               />
             </div>
-            <div style={{ width: 175 }}>
+            <div className="filter">
               <CustomSelect
                 value={roleFilter}
                 onChange={(v) => {
@@ -72,17 +68,15 @@ export function TeamPage({ lang }: { lang: Lang }) {
                 ]}
               />
             </div>
+            <span className="spacer" />
             <button className="btn btn-primary" onClick={() => setShowCreateUser(true)}>
               <Plus size={15} /> {t.addStaff}
             </button>
-          </div>
         </div>
 
         <PillTable
           data={paged}
           getRowKey={(u) => u.id}
-          selectedKey={selectedId}
-          onRowClick={(u) => setSelectedId(u.id)}
           columns={[
             { key: "id", header: "ID", width: "0.45fr", render: (u) => <span>#{u.id}</span> },
             {
@@ -100,13 +94,13 @@ export function TeamPage({ lang }: { lang: Lang }) {
               key: "role",
               header: t.colRole,
               width: "1.1fr",
-              render: (u) => <span className="badge badge-ink">{u.role.replace("_", " ")}</span>,
+              render: (u) => <span className="badge">{u.role.replace("_", " ")}</span>,
             },
             {
               key: "status",
               header: t.status,
               width: "0.8fr",
-              render: (u) => <span className="badge badge-accent">{u.is_active ? t.active : t.inactive}</span>,
+              render: (u) => <span className={`badge ${u.is_active ? "badge-ok" : ""}`}>{u.is_active ? t.active : t.inactive}</span>,
             },
             {
               key: "action",
@@ -116,8 +110,7 @@ export function TeamPage({ lang }: { lang: Lang }) {
                 u.role !== "owner" ? (
                   <button
                     type="button"
-                    className="btn btn-secondary"
-                    style={{ padding: "0.35rem 0.65rem", fontSize: "0.78rem" }}
+                    className="btn btn-secondary btn-sm"
                     onClick={(e) => {
                       e.stopPropagation();
                       setConfirmToggleUser(u);

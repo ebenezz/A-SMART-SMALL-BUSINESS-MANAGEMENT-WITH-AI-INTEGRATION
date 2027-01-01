@@ -8,7 +8,7 @@ import { AddExpenseModal } from "../components/modals/AddExpenseModal";
 import { translations, type Lang } from "../i18n";
 import type { Expense } from "../types";
 
-const PAGE_SIZE = 7;
+const PAGE_SIZE = 10;
 
 export function ExpensesPage({ lang }: { lang: Lang }) {
   const t = translations[lang];
@@ -16,7 +16,6 @@ export function ExpensesPage({ lang }: { lang: Lang }) {
   const [search, setSearch] = useState("");
   const [catFilter, setCatFilter] = useState("all");
   const [page, setPage] = useState(1);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [showModal, setShowModal] = useState(false);
 
   const load = async () => {
@@ -38,15 +37,12 @@ export function ExpensesPage({ lang }: { lang: Lang }) {
 
   return (
     <>
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", flex: 1, minHeight: 0 }}>
-        <div className="page-header" style={{ marginBottom: 0 }}>
-          <h3 className="page-title">{t.expensesTab}</h3>
-          <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
-              <Search size={15} color="var(--ink-muted)" />
+      <div className="stack">
+        <div className="toolbar">
+            <div className="search-box">
+              <Search size={15} />
               <input
                 className="input"
-                style={{ width: 210 }}
                 placeholder="Search description..."
                 value={search}
                 onChange={(e) => {
@@ -55,7 +51,7 @@ export function ExpensesPage({ lang }: { lang: Lang }) {
                 }}
               />
             </div>
-            <div style={{ width: 165 }}>
+            <div className="filter">
               <CustomSelect
                 value={catFilter}
                 onChange={(v) => {
@@ -72,17 +68,15 @@ export function ExpensesPage({ lang }: { lang: Lang }) {
                 ]}
               />
             </div>
+            <span className="spacer" />
             <button className="btn btn-primary" onClick={() => setShowModal(true)}>
               <Plus size={15} /> {t.logExpense}
             </button>
-          </div>
         </div>
 
         <PillTable
           data={paged}
           getRowKey={(ex) => ex.id}
-          selectedKey={selectedId}
-          onRowClick={(ex) => setSelectedId(ex.id)}
           columns={[
             { key: "date", header: t.colDate, width: "1fr", render: (ex) => <span>{new Date(ex.expense_date).toLocaleDateString()}</span> },
             {

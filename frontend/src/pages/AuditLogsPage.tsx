@@ -7,7 +7,7 @@ import { PillTable } from "../components/PillTable";
 import { translations, type Lang } from "../i18n";
 import type { AuditLog } from "../types";
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 10;
 
 export function AuditLogsPage({ lang }: { lang: Lang }) {
   const t = translations[lang];
@@ -15,7 +15,6 @@ export function AuditLogsPage({ lang }: { lang: Lang }) {
   const [search, setSearch] = useState("");
   const [actionFilter, setActionFilter] = useState("all");
   const [page, setPage] = useState(1);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
 
   useEffect(() => {
     api.getAuditLogs(200).then(setLogs).catch(console.error);
@@ -36,15 +35,12 @@ export function AuditLogsPage({ lang }: { lang: Lang }) {
   const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", flex: 1, minHeight: 0 }}>
-      <div className="page-header" style={{ marginBottom: 0 }}>
-        <h3 className="page-title">{t.auditLogsTab}</h3>
-        <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
-            <Search size={15} color="var(--ink-muted)" />
+    <div className="stack">
+      <div className="toolbar">
+          <div className="search-box">
+            <Search size={15} />
             <input
               className="input"
-              style={{ width: 210 }}
               placeholder="Search user / details..."
               value={search}
               onChange={(e) => {
@@ -53,7 +49,7 @@ export function AuditLogsPage({ lang }: { lang: Lang }) {
               }}
             />
           </div>
-          <div style={{ width: 190 }}>
+          <div className="filter">
             <CustomSelect
               value={actionFilter}
               onChange={(v) => {
@@ -64,17 +60,14 @@ export function AuditLogsPage({ lang }: { lang: Lang }) {
             />
           </div>
         </div>
-      </div>
 
       <PillTable
         data={paged}
         getRowKey={(lg) => lg.id}
-        selectedKey={selectedId}
-        onRowClick={(lg) => setSelectedId(lg.id)}
         columns={[
           { key: "time", header: t.colTime, width: "1.2fr", render: (lg) => <span className="muted-sub">{new Date(lg.created_at).toLocaleString()}</span> },
           { key: "user", header: t.colUser, width: "0.8fr", render: (lg) => <strong>@{lg.username}</strong> },
-          { key: "action", header: t.colAction, width: "1fr", render: (lg) => <span className="badge badge-ink">{lg.action}</span> },
+          { key: "action", header: t.colAction, width: "1fr", render: (lg) => <span className="badge">{lg.action}</span> },
           { key: "entity", header: t.colEntity, width: "0.8fr", render: (lg) => <span>{lg.entity_type} #{lg.entity_id ?? "-"}</span> },
           { key: "details", header: t.colDetails, width: "2fr", render: (lg) => <span>{lg.details}</span> },
         ]}

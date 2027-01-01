@@ -1,17 +1,12 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Clock, PauseCircle, Search, ShoppingBag, ShoppingCart } from "lucide-react";
-import { CheckoutModal } from "../components/modals/CheckoutModal";
+import { AlertTriangle, Clock, Search, ShoppingCart } from "lucide-react";
+import { CartPanel, type CartItem } from "../components/CartPanel";
 import { CreateReportModal } from "../components/modals/CreateReportModal";
 import { HeldCartsModal, type HeldCart } from "../components/modals/HeldCartsModal";
 import { ReceiptModal } from "../components/modals/ReceiptModal";
 import { ShiftSummaryModal } from "../components/modals/ShiftSummaryModal";
 import { translations, type Lang } from "../i18n";
 import type { Product, Sale } from "../types";
-
-interface CartItem {
-  product: Product;
-  quantity: number;
-}
 
 export function PosPage({
   lang,
@@ -36,7 +31,9 @@ export function PosPage({
       return [];
     }
   });
-  const [showCheckout, setShowCheckout] = useState(false);
+  const [paying, setPaying] = useState(false);
+  // Bumped whenever the cart is swapped out, so discount and note start fresh.
+  const [cartVersion, setCartVersion] = useState(0);
   const [showHeldCarts, setShowHeldCarts] = useState(false);
   const [receipt, setReceipt] = useState<Sale | null>(null);
   const [showShift, setShowShift] = useState(false);
@@ -61,7 +58,7 @@ export function PosPage({
     };
     setHeldCarts((prev) => [entry, ...prev]);
     setCart([]);
-    setShowCheckout(false);
+    setCartVersion((v) => v + 1);
   };
 
   const resumeHeldCart = (id: string) => {
@@ -86,6 +83,7 @@ export function PosPage({
       })
       .filter((x): x is CartItem => x !== null);
     setCart(clamped);
+    setCartVersion((v) => v + 1);
     setShowHeldCarts(false);
   };
 
@@ -93,7 +91,7 @@ export function PosPage({
   const visibleProducts = category === "All" ? products : products.filter((p) => p.category === category);
 
   const addToCart = (product: Product) => {
-    if (product.stock_qty <= 0) return;
+    if (paying || product.stock_qty <= 0) return;
     setCart((prev) => {
       const existing = prev.find((c) => c.product.id === product.id);
       if (existing) {
@@ -102,12 +100,6 @@ export function PosPage({
       }
       return [...prev, { product, quantity: 1 }];
     });
-  };
-
-  const openQuickCheckout = (product: Product) => {
-    if (product.stock_qty <= 0) return;
-    addToCart(product);
-    setShowCheckout(true);
   };
 
   const updateCartQty = (productId: number, qty: number) => {
@@ -125,123 +117,98 @@ export function PosPage({
 
   return (
     <>
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem", flex: 1, minHeight: 0 }}>
-        <div style={{ display: "flex", gap: "0.65rem", alignItems: "center", flexWrap: "wrap" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flex: 1, minWidth: 220 }}>
-            <Search size={17} color="var(--ink-muted)" />
-            <input
-              className="input"
-              placeholder={t.searchPlaceholder}
-              value={search}
-              onChange={(e) => onSearchChange(e.target.value)}
-            />
+      <div className="pos-layout">
+        <div className="pos-catalog">
+          <div className="toolbar">
+            <div className="search-box">
+              <Search size={15} />
+              <input
+                className="input"
+                placeholder={t.searchPlaceholder}
+                value={search}
+                onChange={(e) => onSearchChange(e.target.value)}
+              />
+            </div>
+            <span className="spacer" />
+            <button type="button" className="btn btn-secondary" onClick={() => setShowLowStockReport(true)}>
+              <AlertTriangle size={15} /> {t.reportLowStock}
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => setShowShift(true)}>
+              <Clock size={15} /> {t.myShift}
+            </button>
           </div>
-          <button type="button" className="btn btn-secondary" onClick={() => setShowLowStockReport(true)}>
-            <AlertTriangle size={15} /> {t.reportLowStock}
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={() => setShowShift(true)}>
-            <Clock size={15} /> {t.myShift}
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => setShowHeldCarts(true)}
-          >
-            <PauseCircle size={15} /> {t.heldCarts} ({heldCarts.length})
-          </button>
-          {cart.length > 0 && (
-            <button type="button" className="btn btn-secondary" onClick={() => holdCurrentCart()}>
-              {t.holdCart}
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={cart.length === 0}
-            onClick={() => setShowCheckout(true)}
-          >
-            <ShoppingCart size={15} /> {t.cart} ({totalItems}) • {subtotal.toFixed(2)} ETB
-          </button>
-        </div>
+          <div className="pos-categories">
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                className={`subtab-btn ${category === cat ? "active" : ""}`}
+                onClick={() => setCategory(cat)}
+              >
+                {cat === "All" ? t.all : cat}
+              </button>
+            ))}
+          </div>
 
-        <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              className={`subtab-btn ${category === cat ? "active" : ""}`}
-              style={{ border: "1px solid var(--ink-subtle)" }}
-              onClick={() => setCategory(cat)}
-            >
-              {cat === "All" ? t.all : cat}
-            </button>
-          ))}
-        </div>
-
-        <div className="pos-scroll">
-          <div className="product-grid">
-            {visibleProducts.map((p) => {
-              const inCartQty = cart.find((c) => c.product.id === p.id)?.quantity ?? 0;
-              return (
-                <div
-                  key={p.id}
-                  className={`pos-card ${p.stock_qty <= 0 ? "is-disabled" : ""}`}
-                  onClick={() => openQuickCheckout(p)}
-                >
-                  <div className="pos-card-media">
-                    <img src={p.image_url || "/products/default.svg"} alt={p.name_en} />
-                    <span className={`pos-stock-pill ${p.is_low_stock ? "is-low" : ""}`}>
-                      {p.stock_qty} {p.unit}
+          <div className="pos-scroll">
+            <div className="product-grid">
+              {visibleProducts.map((p) => {
+                const inCartQty = cart.find((c) => c.product.id === p.id)?.quantity ?? 0;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`pos-card ${inCartQty > 0 ? "in-cart" : ""}`}
+                    disabled={p.stock_qty <= 0}
+                    onClick={() => addToCart(p)}
+                  >
+                    <span className="pos-card-media">
+                      <img src={p.image_url || "/products/default.svg"} alt="" />
                     </span>
-                    <button
-                      type="button"
-                      className="pos-bucket-btn"
-                      disabled={p.stock_qty <= 0}
-                      title="Add to Cart"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        addToCart(p);
-                      }}
-                    >
-                      <ShoppingBag size={15} />
-                      {inCartQty > 0 && <span className="pos-bucket-count">{inCartQty}</span>}
-                    </button>
-                  </div>
-
-                  <div style={{ padding: "0 0.2rem" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.73rem", color: "var(--ink-muted)" }}>
-                      <span>{p.category}</span>
-                      <span>{p.sku}</span>
-                    </div>
-                    <div style={{ fontWeight: 700, fontSize: "0.92rem", marginTop: "0.15rem", color: "var(--ink)" }}>
-                      {lang === "am" ? p.name_am : p.name_en}
-                    </div>
-                    <div style={{ fontWeight: 700, fontSize: "0.9rem", marginTop: "0.18rem", color: "var(--rose)" }}>
-                      {p.selling_price.toFixed(2)} ETB
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+                    {inCartQty > 0 && <span className="pos-bucket-count">{inCartQty}</span>}
+                    <span className="pos-card-name">{lang === "am" ? p.name_am : p.name_en}</span>
+                    <span className="pos-card-foot">
+                      <span className="pos-card-price">{p.selling_price.toFixed(2)}</span>
+                      <span className={`pos-stock-pill ${p.is_low_stock ? "is-low" : ""}`}>
+                        {p.stock_qty} {p.unit}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
-      </div>
 
-      {showCheckout && (
-        <CheckoutModal
+        <CartPanel
+          key={cartVersion}
           lang={lang}
           items={cart}
+          heldCount={heldCarts.length}
+          paying={paying}
+          onPayingChange={setPaying}
           onUpdateQty={updateCartQty}
-          onHoldCart={holdCurrentCart}
-          onClose={() => setShowCheckout(false)}
+          onHold={holdCurrentCart}
+          onShowHeld={() => setShowHeldCarts(true)}
           onCompleted={async (sale) => {
-            setShowCheckout(false);
             setCart([]);
+            setCartVersion((v) => v + 1);
             setReceipt(sale);
             await onSaleComplete();
           }}
         />
-      )}
+
+        {cart.length > 0 && (
+          <button
+            type="button"
+            className="btn btn-primary pos-cart-jump"
+            onClick={() => document.getElementById("pos-cart")?.scrollIntoView({ behavior: "smooth" })}
+          >
+            <ShoppingCart size={16} /> {t.cart} ({totalItems}) • {subtotal.toFixed(2)} ETB
+          </button>
+        )}
+      </div>
+
       {showHeldCarts && (
         <HeldCartsModal
           lang={lang}

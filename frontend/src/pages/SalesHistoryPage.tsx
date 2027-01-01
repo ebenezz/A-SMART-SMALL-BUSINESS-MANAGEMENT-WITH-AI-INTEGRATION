@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, Printer, Search } from "lucide-react";
 import { api } from "../api";
 import { CustomSelect } from "../components/CustomUI";
+import { Modal } from "../components/Modal";
 import { Pagination } from "../components/Pagination";
 import { PillTable } from "../components/PillTable";
 import { ConfirmModal } from "../components/modals/ConfirmModal";
@@ -9,7 +10,7 @@ import { CreateReportModal } from "../components/modals/CreateReportModal";
 import { translations, type Lang } from "../i18n";
 import type { Sale } from "../types";
 
-const PAGE_SIZE = 7;
+const PAGE_SIZE = 10;
 
 export function SalesHistoryPage({
   lang,
@@ -35,9 +36,7 @@ export function SalesHistoryPage({
   const load = async () => {
     const data = await api.getSales(200);
     setSales(data);
-    if (data.length > 0) {
-      setSelectedSale((prev) => (prev ? data.find((s) => s.id === prev.id) || data[0] : data[0]));
-    }
+    setSelectedSale((prev) => (prev ? data.find((s) => s.id === prev.id) ?? null : null));
   };
 
   useEffect(() => {
@@ -56,25 +55,22 @@ export function SalesHistoryPage({
   const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
-    <div className="workspace-split">
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", minHeight: 0 }}>
-        <div className="page-header" style={{ marginBottom: 0 }}>
-          <h3 className="page-title">{t.recentSales}</h3>
-          <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
-              <Search size={14} color="var(--ink-muted)" />
-              <input
-                className="input"
-                style={{ width: 175 }}
-                placeholder="Receipt # / Cashier..."
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-              />
-            </div>
-            <div style={{ width: 145 }}>
+    <>
+      <div className="toolbar">
+        <div className="search-box">
+          <Search size={15} />
+          <input
+            className="input"
+            placeholder="Receipt # / Cashier..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+        </div>
+        <span className="spacer" />
+            <div className="filter">
               <CustomSelect
                 value={methodFilter}
                 onChange={(v) => {
@@ -89,7 +85,7 @@ export function SalesHistoryPage({
                 ]}
               />
             </div>
-            <div style={{ width: 135 }}>
+            <div className="filter">
               <CustomSelect
                 value={statusFilter}
                 onChange={(v) => {
@@ -103,8 +99,7 @@ export function SalesHistoryPage({
                 ]}
               />
             </div>
-          </div>
-        </div>
+      </div>
 
         <PillTable
           data={paged}
@@ -140,57 +135,39 @@ export function SalesHistoryPage({
               key: "status",
               header: t.status,
               width: "0.9fr",
-              render: (s) => <span className={`badge ${s.status === "voided" ? "badge-ink" : "badge-accent"}`}>{s.status}</span>,
+              render: (s) => <span className={`badge ${s.status === "voided" ? "badge-danger" : "badge-ok"}`}>{s.status}</span>,
             },
           ]}
         />
 
         <Pagination page={page} totalItems={filtered.length} pageSize={PAGE_SIZE} onPageChange={setPage} />
-      </div>
 
-      <aside className="inspector-panel">
-        <div>
-          <h4 style={{ margin: "0 0 0.75rem", fontSize: "0.95rem" }}>{t.orderDetails}</h4>
-          {selectedSale ? (
-            <div style={{ display: "grid", gap: "0.75rem" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem" }}>
-                {selectedSale.items.slice(0, 2).map((it) => (
-                  <div key={it.id} style={{ background: "var(--canvas)", borderRadius: "12px", padding: "0.6rem", textAlign: "center" }}>
-                    <img
-                      src={`/products/sku-${String(it.product_id).padStart(3, "0")}.svg`}
-                      alt={it.product_name_en}
-                      style={{ width: "60px", height: "52px", objectFit: "contain" }}
-                    />
-                    <div style={{ fontSize: "0.74rem", fontWeight: 600, marginTop: "0.25rem" }}>
-                      {lang === "am" ? it.product_name_am : it.product_name_en}
-                    </div>
-                    <div className="muted-sub">× {it.quantity}</div>
-                  </div>
-                ))}
-              </div>
-              <div style={{ display: "grid", gap: "0.4rem", fontSize: "0.82rem", borderTop: "1px solid var(--ink-subtle)", paddingTop: "0.65rem" }}>
-                <div style={{ display: "flex", justifyContent: "space-between" }}><span className="muted-sub">Receipt #</span><strong>{selectedSale.receipt_no}</strong></div>
-                <div style={{ display: "flex", justifyContent: "space-between" }}><span className="muted-sub">Payment</span><strong style={{ textTransform: "uppercase" }}>{selectedSale.payment_method}</strong></div>
-                <div style={{ display: "flex", justifyContent: "space-between" }}><span className="muted-sub">Discount</span><span>{selectedSale.discount.toFixed(2)} ETB</span></div>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.95rem" }}><span className="muted-sub">Total Paid</span><strong style={{ color: "var(--rose)" }}>{selectedSale.total_amount.toFixed(2)} ETB</strong></div>
-              </div>
+      {selectedSale && (
+        <Modal side title={`${t.orderDetails} • ${selectedSale.receipt_no}`} onClose={() => setSelectedSale(null)}>
+          <div className="stack">
+            <div className="muted-sub">
+              {new Date(selectedSale.created_at).toLocaleString()} • {selectedSale.cashier_name}
             </div>
-          ) : (
-            <p className="muted-sub">Select a receipt row to inspect.</p>
-          )}
-        </div>
+            <table className="table">
+              <tbody>
+                {selectedSale.items.map((it) => (
+                  <tr key={it.id}>
+                    <td>{lang === "am" ? it.product_name_am : it.product_name_en}</td>
+                    <td>× {it.quantity}</td>
+                    <td style={{ textAlign: "right" }}>{it.line_total.toFixed(2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="line"><span>Payment</span><span style={{ textTransform: "capitalize" }}>{selectedSale.payment_method.replace("_", " ")}</span></div>
+            <div className="line"><span>Discount</span><span>{selectedSale.discount.toFixed(2)} ETB</span></div>
+            <div className="line"><span>Total paid</span><strong>{selectedSale.total_amount.toFixed(2)} ETB</strong></div>
 
-        {selectedSale && (
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
             <button type="button" className="btn btn-primary" onClick={() => globalThis.print()}>
               <Printer size={15} /> {t.printReceipt}
             </button>
             {isOwner && selectedSale.status === "completed" && (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setConfirmVoid(true)}
-              >
+              <button type="button" className="btn btn-secondary" onClick={() => setConfirmVoid(true)}>
                 {t.voidSale}
               </button>
             )}
@@ -198,14 +175,17 @@ export function SalesHistoryPage({
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={() => setRequestVoidSale(selectedSale)}
+                onClick={() => {
+                  setRequestVoidSale(selectedSale);
+                  setSelectedSale(null);
+                }}
               >
                 <AlertTriangle size={15} /> {t.requestVoid}
               </button>
             )}
           </div>
-        )}
-      </aside>
+        </Modal>
+      )}
 
       {confirmVoid && selectedSale && (
         <ConfirmModal
@@ -236,6 +216,6 @@ export function SalesHistoryPage({
           }}
         />
       )}
-    </div>
+    </>
   );
 }

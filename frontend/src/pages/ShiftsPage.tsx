@@ -7,7 +7,7 @@ import { ShiftPanel, formatVariance } from "../components/ShiftPanel";
 import { translations, type Lang } from "../i18n";
 import type { CashierShift } from "../types";
 
-const PAGE_SIZE = 7;
+const PAGE_SIZE = 10;
 
 type ShiftResult = "open" | "balanced" | "short" | "over";
 
@@ -97,7 +97,7 @@ export function ShiftsPage({ lang, isOwner }: { lang: Lang; isOwner: boolean }) 
                 {formatVariance(s.variance)}
               </strong>
             )}
-            <span className={`badge ${result === "short" ? "badge-ink" : "badge-accent"}`}>{resultLabel[result]}</span>
+            <span className={`badge ${result === "short" ? "badge-danger" : result === "open" ? "badge-info" : result === "over" ? "badge-warn" : "badge-ok"}`}>{resultLabel[result]}</span>
           </>
         );
       },
@@ -105,13 +105,11 @@ export function ShiftsPage({ lang, isOwner }: { lang: Lang; isOwner: boolean }) 
   ];
 
   return (
-    <div className="workspace-split">
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", minHeight: 0, minWidth: 0 }}>
-        <div className="page-header" style={{ marginBottom: 0 }}>
-          <h3 className="page-title">{isOwner ? t.shiftsTitle : t.myShiftsTitle}</h3>
-          <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
+    <div className="split-side">
+      <div className="stack">
+        <div className="toolbar">
             {isOwner && (
-              <div style={{ width: 200 }}>
+              <div className="filter">
                 <CustomSelect
                   value={cashierFilter}
                   onChange={(v) => {
@@ -122,7 +120,7 @@ export function ShiftsPage({ lang, isOwner }: { lang: Lang; isOwner: boolean }) 
                 />
               </div>
             )}
-            <div style={{ width: 150 }}>
+            <div className="filter">
               <CustomSelect
                 value={resultFilter}
                 onChange={(v) => {
@@ -138,7 +136,6 @@ export function ShiftsPage({ lang, isOwner }: { lang: Lang; isOwner: boolean }) 
                 ]}
               />
             </div>
-          </div>
         </div>
 
         {err && <div className="field-error">{err}</div>}
@@ -146,8 +143,8 @@ export function ShiftsPage({ lang, isOwner }: { lang: Lang; isOwner: boolean }) 
         <Pagination page={page} totalItems={filtered.length} pageSize={PAGE_SIZE} onPageChange={setPage} />
       </div>
 
-      <aside className="inspector-panel" style={{ justifyContent: "flex-start" }}>
-        <h4 style={{ margin: 0, fontSize: "0.95rem" }}>{t.myShift}</h4>
+      <aside className="card stack">
+        <h3 className="card-title" style={{ margin: 0 }}>{t.myShift}</h3>
         <ShiftPanel lang={lang} onChanged={load} />
       </aside>
     </div>

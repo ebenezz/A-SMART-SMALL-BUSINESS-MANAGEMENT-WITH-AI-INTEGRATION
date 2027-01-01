@@ -16,17 +16,16 @@ export function Pagination({
   const end = Math.min(totalItems, page * pageSize);
 
   return (
-    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: "0.85rem", borderTop: "1px solid var(--ink-subtle)", marginTop: "0.75rem", flexWrap: "wrap", gap: "0.5rem" }}>
-      <span style={{ fontSize: "0.8rem", color: "var(--ink-muted)" }}>
+    <div className="pagination">
+      <span className="muted-sub">
         Showing {start}–{end} of {totalItems}
       </span>
       <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
         <button
           type="button"
-          className="btn btn-secondary"
+          className="btn btn-secondary btn-sm"
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
-          style={{ padding: "0.35rem 0.65rem" }}
         >
           <ChevronLeft size={14} /> Prev
         </button>
@@ -35,10 +34,9 @@ export function Pagination({
         </span>
         <button
           type="button"
-          className="btn btn-secondary"
+          className="btn btn-secondary btn-sm"
           disabled={page >= totalPages}
           onClick={() => onPageChange(page + 1)}
-          style={{ padding: "0.35rem 0.65rem" }}
         >
           Next <ChevronRight size={14} />
         </button>

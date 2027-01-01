@@ -13,7 +13,6 @@ import {
   MessageSquareWarning,
   Package,
   ReceiptText,
-  Search,
   Settings,
   ShieldCheck,
   ShoppingCart,
@@ -82,6 +81,15 @@ export default function App() {
   const [products, setProducts] = useState<Product[]>([]);
   const [search, setSearch] = useState("");
   const [lowStockOnly, setLowStockOnly] = useState(false);
+
+  const goTo = (next: Tab) => {
+    // Filters belong to the screen they were typed on.
+    setSearch("");
+    setLowStockOnly(false);
+    setTab(next);
+    setShowNotifs(false);
+    setMobileMenuOpen(false);
+  };
 
   const [showProfile, setShowProfile] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
@@ -176,7 +184,7 @@ export default function App() {
     };
   }, [user, settings?.auto_lock_minutes]);
 
-  if (authLoading) return <div className="main-area">Loading...</div>;
+  if (authLoading) return <div className="empty-state">Loading...</div>;
   if (!user) {
     return (
       <LoginPage
@@ -193,250 +201,157 @@ export default function App() {
   const canManageInventory = user.role === "owner" || user.role === "inventory_manager";
   const isOwner = user.role === "owner";
   const unreadCount = notifications.filter((n) => !readNotifIds.includes(n.id)).length;
-  const shopLabel = settings?.shop_name ? settings.shop_name.slice(0, 14).toUpperCase() : "SMARTBIZ";
-  const nowLabel = new Date().toLocaleString("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  });
+  const shopName = settings?.shop_name || "SmartBiz";
 
-  const navItems: { id: Tab; label: string; icon: React.ReactNode; visible: boolean }[] = [
-    { id: "overview", label: t.overviewTab, icon: <LayoutDashboard size={18} />, visible: isOwner },
-    { id: "pos", label: "POS", icon: <ShoppingCart size={18} />, visible: true },
-    { id: "sales", label: t.salesTab, icon: <History size={18} />, visible: true },
-    { id: "shifts", label: t.shiftsTab, icon: <Clock size={18} />, visible: true },
-    { id: "inventory", label: t.inventoryTab, icon: <Package size={18} />, visible: canManageInventory },
-    { id: "suppliers", label: t.suppliersTab, icon: <Truck size={18} />, visible: canManageInventory },
-    { id: "forecast", label: t.forecastTab, icon: <BrainCircuit size={18} />, visible: canManageInventory },
-    { id: "finance", label: t.financeTab, icon: <BarChart3 size={18} />, visible: isOwner },
-    { id: "expenses", label: t.expensesTab, icon: <ReceiptText size={18} />, visible: isOwner },
-    { id: "team", label: t.teamTab, icon: <Users size={18} />, visible: isOwner },
-    { id: "audit", label: t.auditLogsTab, icon: <ShieldCheck size={18} />, visible: isOwner },
-    { id: "reports", label: t.reportsTab, icon: <MessageSquareWarning size={18} />, visible: true },
-    { id: "settings", label: t.settingsTab, icon: <Settings size={18} />, visible: isOwner },
+  type NavItem = { id: Tab; label: string; icon: React.ReactNode; visible: boolean };
+  const navGroups: { title: string; items: NavItem[] }[] = [
+    {
+      title: "",
+      items: [{ id: "overview", label: t.overviewTab, icon: <LayoutDashboard size={18} />, visible: isOwner }],
+    },
+    {
+      title: t.navSell,
+      items: [
+        { id: "pos", label: t.navCheckout, icon: <ShoppingCart size={18} />, visible: true },
+        { id: "sales", label: t.salesTab, icon: <History size={18} />, visible: true },
+        { id: "shifts", label: t.shiftsTab, icon: <Clock size={18} />, visible: true },
+      ],
+    },
+    {
+      title: t.navStock,
+      items: [
+        { id: "inventory", label: t.inventoryTab, icon: <Package size={18} />, visible: canManageInventory },
+        { id: "suppliers", label: t.suppliersTab, icon: <Truck size={18} />, visible: canManageInventory },
+        { id: "forecast", label: t.navForecast, icon: <BrainCircuit size={18} />, visible: canManageInventory },
+      ],
+    },
+    {
+      title: t.navMoney,
+      items: [
+        { id: "finance", label: t.financeTab, icon: <BarChart3 size={18} />, visible: isOwner },
+        { id: "expenses", label: t.expensesTab, icon: <ReceiptText size={18} />, visible: isOwner },
+      ],
+    },
+    {
+      title: t.navTeam,
+      items: [
+        { id: "reports", label: t.navMessages, icon: <MessageSquareWarning size={18} />, visible: true },
+        { id: "team", label: t.navStaff, icon: <Users size={18} />, visible: isOwner },
+        { id: "audit", label: t.auditLogsTab, icon: <ShieldCheck size={18} />, visible: isOwner },
+        { id: "settings", label: t.settingsTab, icon: <Settings size={18} />, visible: isOwner },
+      ],
+    },
   ];
-  const visibleNav = navItems.filter((item) => item.visible);
+  const pageTitle = navGroups.flatMap((g) => g.items).find((item) => item.id === tab)?.label ?? "";
+
+  const sidebar = (
+    <aside className="sidebar">
+      <div className="brand">
+        <span>{shopName}</span>
+        <button type="button" className="icon-btn" onClick={() => setLang(lang === "en" ? "am" : "en")}>
+          <Languages size={14} /> {lang === "en" ? "አማ" : "EN"}
+        </button>
+      </div>
+      <nav className="nav-list">
+        {navGroups.map((group) => {
+          const items = group.items.filter((item) => item.visible);
+          if (items.length === 0) return null;
+          return (
+            <div key={group.title || "home"}>
+              {group.title && <div className="nav-group">{group.title}</div>}
+              {items.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`nav-item ${tab === item.id ? "active" : ""}`}
+                  onClick={() => goTo(item.id)}
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </div>
+          );
+        })}
+      </nav>
+      <div className="sidebar-footer">
+        <button type="button" className="user-button" title={t.profileTitle} onClick={() => setShowProfile(true)}>
+          <span className="avatar-circle">{getInitials(user.full_name)}</span>
+          <span style={{ minWidth: 0 }}>
+            <strong>{user.full_name}</strong>
+            <span>{user.role.replace("_", " ")}</span>
+          </span>
+        </button>
+        <button type="button" className="icon-btn" title={t.exit} aria-label={t.exit} onClick={() => setShowLogoutConfirm(true)}>
+          <LogOut size={15} />
+        </button>
+      </div>
+    </aside>
+  );
 
   return (
+    <>
     <div className="app-shell">
-      <header className="mobile-topbar">
-        <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
-          <button
-            type="button"
-            className="ghost-dark-btn"
-            style={{ width: 36, height: 36, padding: 0 }}
-            onClick={() => setMobileMenuOpen(true)}
-            aria-label="Open menu"
-          >
-            <Menu size={18} />
-          </button>
-          <span style={{ fontWeight: 800, fontSize: "0.9rem", letterSpacing: "0.04em" }}>{shopLabel}</span>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          <button
-            type="button"
-            className="ghost-dark-btn"
-            style={{ width: "auto", padding: "0.35rem 0.65rem" }}
-            onClick={() => setLang(lang === "en" ? "am" : "en")}
-          >
-            <Languages size={13} /> {lang === "en" ? "አማ" : "EN"}
-          </button>
-          <button
-            type="button"
-            className="avatar-circle"
-            style={{ width: 34, height: 34, fontSize: "0.75rem", cursor: "pointer" }}
-            onClick={() => setShowProfile(true)}
-          >
-            {getInitials(user.full_name)}
-          </button>
-        </div>
-      </header>
+      {sidebar}
 
       {mobileMenuOpen && (
         <div
-          className="mobile-drawer-backdrop"
+          className="drawer-nav-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget) setMobileMenuOpen(false);
           }}
         >
-          <div className="mobile-drawer">
-            <div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.25rem" }}>
-                <span style={{ fontWeight: 800, fontSize: "0.95rem" }}>{shopLabel}</span>
-                <button
-                  type="button"
-                  className="ghost-dark-btn"
-                  style={{ width: 32, height: 32, padding: 0 }}
-                  onClick={() => setMobileMenuOpen(false)}
-                >
-                  <X size={16} />
-                </button>
-              </div>
-              <div style={{ display: "grid", gap: "0.3rem" }}>
-                {visibleNav.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`mobile-nav-item ${tab === item.id ? "active" : ""}`}
-                    onClick={() => {
-                      setTab(item.id);
-                      setMobileMenuOpen(false);
-                    }}
-                  >
-                    {item.icon}
-                    <span>{item.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-            <button
-              type="button"
-              className="ghost-dark-btn"
-              style={{ marginTop: "1rem", padding: "0.55rem" }}
-              onClick={() => {
-                setMobileMenuOpen(false);
-                setShowLogoutConfirm(true);
-              }}
-            >
-              <LogOut size={15} /> {t.exit} ({user.username})
-            </button>
-          </div>
+          {sidebar}
         </div>
       )}
 
-      <div className="rail-wrap">
-        <div className="rail-brand">{shopLabel.slice(0, 10)}</div>
-        <aside className="sidebar">
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "1rem", width: "100%" }}>
-            <button
-              type="button"
-              className="avatar-circle"
-              style={{ cursor: "pointer" }}
-              title={`${user.full_name} — ${t.profileTitle}`}
-              onClick={() => setShowProfile(true)}
-            >
-              {getInitials(user.full_name)}
+      <div className="main-col">
+        <header className="topbar">
+          <button type="button" className="icon-btn menu-btn" aria-label="Open menu" onClick={() => setMobileMenuOpen(true)}>
+            <Menu size={18} />
+          </button>
+          <h1>{pageTitle}</h1>
+          <div ref={bellRef} className="notif-wrap">
+            <button type="button" className="icon-btn" title={t.notifications} onClick={() => setShowNotifs((p) => !p)}>
+              <Bell size={16} />
+              {unreadCount > 0 && <span className="notif-count">{unreadCount}</span>}
             </button>
-
-            <nav className="nav-list">
-              {visibleNav.map((item) => (
-                <button
-                  key={item.id}
-                  className={`nav-item ${tab === item.id ? "active" : ""}`}
-                  onClick={() => setTab(item.id)}
-                >
-                  {item.icon}
-                  <span>{item.label.split(" ")[0]}</span>
-                </button>
-              ))}
-            </nav>
-          </div>
-
-          <div className="sidebar-footer">
-            <button className="ghost-dark-btn" onClick={() => setLang(lang === "en" ? "am" : "en")}>
-              <Languages size={13} /> {lang === "en" ? "አማ" : "EN"}
-            </button>
-            <button className="ghost-dark-btn" onClick={() => setShowLogoutConfirm(true)}>
-              <LogOut size={13} /> {t.exit}
-            </button>
-          </div>
-        </aside>
-      </div>
-
-      <main className="main-area">
-        <div className="top-utility-bar">
-          <div className="search-pill">
-            <input
-              placeholder={t.searchPlaceholder}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <button type="button" className="search-pill-btn" aria-label="Search">
-              <Search size={15} />
-            </button>
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-            <div ref={bellRef} style={{ position: "relative" }}>
-              <button
-                type="button"
-                className="date-pill"
-                style={{ cursor: "pointer", border: "none", padding: "0.58rem 0.8rem" }}
-                onClick={() => setShowNotifs((p) => !p)}
-                title={t.notifications}
-              >
-                <Bell size={16} />
-                {unreadCount > 0 && (
-                  <span className="badge badge-ink" style={{ padding: "0.1rem 0.45rem" }}>
-                    {unreadCount}
-                  </span>
-                )}
-              </button>
-              {showNotifs && (
-                <div className="custom-popover notif-popover" style={{ left: "auto", right: 0, width: 330, maxHeight: 370, overflowY: "auto", padding: "0.7rem" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.55rem", padding: "0 0.25rem" }}>
-                    <span style={{ fontWeight: 700, fontSize: "0.85rem" }}>
-                      {t.notifications} ({unreadCount})
-                    </span>
-                    {unreadCount > 0 && (
-                      <button
-                        type="button"
-                        className="show-pass-btn"
-                        style={{ display: "inline-flex", alignItems: "center", gap: "0.25rem", color: "var(--rose)" }}
-                        onClick={() => markRead(notifications.map((n) => n.id))}
-                      >
-                        <CheckCheck size={13} /> {t.markAllRead}
-                      </button>
-                    )}
-                  </div>
-                  {notifications.length === 0 ? (
-                    <div className="muted-sub" style={{ padding: "0.5rem" }}>{t.allCaughtUp}</div>
-                  ) : (
-                    <div style={{ display: "grid", gap: "0.4rem" }}>
-                      {notifications.map((n) => {
-                        const isRead = readNotifIds.includes(n.id);
-                        return (
-                          <button
-                            key={n.id}
-                            type="button"
-                            className="custom-select-option"
-                            style={{
-                              flexDirection: "column",
-                              alignItems: "flex-start",
-                              gap: "0.15rem",
-                              background: isRead ? "var(--surface)" : "var(--canvas)",
-                              opacity: isRead ? 0.65 : 1,
-                            }}
-                            onClick={() => {
-                              markRead([n.id]);
-                              setTab(n.target_tab as Tab);
-                              setShowNotifs(false);
-                            }}
-                          >
-                            <strong style={{ fontSize: "0.8rem", color: n.type === "ai_reorder" ? "var(--rose)" : "var(--ink)" }}>
-                              {n.title}
-                            </strong>
-                            <span className="muted-sub">{n.message}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+            {showNotifs && (
+              <div className="custom-popover notif-popover">
+                <div className="notif-head">
+                  <span>{t.notifications} ({unreadCount})</span>
+                  {unreadCount > 0 && (
+                    <button type="button" className="link-btn" onClick={() => markRead(notifications.map((n) => n.id))}>
+                      <CheckCheck size={13} /> {t.markAllRead}
+                    </button>
                   )}
                 </div>
-              )}
-            </div>
-
-            <div className="date-pill">
-              <span>{nowLabel}</span>
-              <span className="badge badge-accent">{user.role.replace("_", " ")}</span>
-            </div>
+                {notifications.length === 0 ? (
+                  <div className="empty-state">{t.allCaughtUp}</div>
+                ) : (
+                  notifications.map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      className={`notif-item ${readNotifIds.includes(n.id) ? "" : "is-unread"}`}
+                      onClick={() => {
+                        markRead([n.id]);
+                        goTo(n.target_tab as Tab);
+                      }}
+                    >
+                      <strong>{n.title}</strong>
+                      <span className="muted-sub">{n.message}</span>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
           </div>
-        </div>
+        </header>
 
+      <main className="main-area">
         {tab === "overview" && isOwner && (
-          <OverviewPage lang={lang} onOpenForecast={() => setTab("forecast")} />
+          <OverviewPage lang={lang} onOpenForecast={() => goTo("forecast")} />
         )}
         {tab === "pos" && (
           <PosPage
@@ -500,6 +415,9 @@ export default function App() {
         {tab === "audit" && isOwner && <AuditLogsPage lang={lang} />}
         {tab === "settings" && isOwner && <SettingsPage lang={lang} />}
       </main>
+      </div>
+    </div>
+
 
       {showProfile && (
         <ProfileModal
@@ -522,6 +440,6 @@ export default function App() {
           }}
         />
       )}
-    </div>
+    </>
   );
 }

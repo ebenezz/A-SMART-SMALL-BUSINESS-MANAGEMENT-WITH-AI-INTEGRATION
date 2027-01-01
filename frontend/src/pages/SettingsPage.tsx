@@ -15,7 +15,7 @@ export function SettingsPage({ lang }: { lang: Lang }) {
     api.getSettings().then(setForm).catch(console.error);
   }, []);
 
-  if (!form) return <div className="card">Loading settings...</div>;
+  if (!form) return <div className="empty-state">Loading settings...</div>;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,13 +37,13 @@ export function SettingsPage({ lang }: { lang: Lang }) {
   };
 
   return (
-    <div className="workspace-split">
+    <div className="stack narrow">
       <div className="card">
-        <div className="page-header">
-          <h3 className="page-title">{t.settingsTab}</h3>
-          {savedMsg && <span className="badge badge-accent">{savedMsg}</span>}
+        <div className="card-title">
+          <span>Business details</span>
+          {savedMsg && <span className="badge badge-ok">{savedMsg}</span>}
         </div>
-        <form noValidate onSubmit={submit} style={{ display: "grid", gap: "0.85rem", maxWidth: 540 }}>
+        <form noValidate onSubmit={submit} className="stack">
           <FormField label="Shop / Business Name" error={err}>
             <input
               className={`input ${err ? "has-error" : ""}`}
@@ -85,22 +85,21 @@ export function SettingsPage({ lang }: { lang: Lang }) {
         </form>
       </div>
 
-      <aside className="inspector-panel">
-        <div style={{ display: "grid", gap: "0.75rem" }}>
-          <h4 style={{ margin: 0, fontSize: "0.95rem" }}>{t.databaseBackup}</h4>
-          <p className="muted-sub" style={{ margin: 0, lineHeight: 1.5 }}>
-            Download a full SQLite snapshot of products, sales, expenses, and audit logs for disaster recovery.
-          </p>
+      <div className="card stack">
+        <h3 className="card-title" style={{ margin: 0 }}>{t.databaseBackup}</h3>
+        <p className="muted-sub">
+          Download a full SQLite snapshot of products, sales, expenses, and audit logs for disaster recovery.
+        </p>
+        <div>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => downloadWithAuth("/api/admin/backup-db", "smart_business_backup.db")}
+          >
+            <Database size={15} /> {t.downloadBackup}
+          </button>
         </div>
-        <button
-          type="button"
-          className="btn btn-ink"
-          style={{ width: "100%" }}
-          onClick={() => downloadWithAuth("/api/admin/backup-db", "smart_business_backup.db")}
-        >
-          <Database size={15} /> {t.downloadBackup}
-        </button>
-      </aside>
+      </div>
     </div>
   );
 }

@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { Check, CheckCircle2, MessageSquarePlus, ShieldAlert, XCircle } from "lucide-react";
 import { api } from "../api";
 import { CustomSelect } from "../components/CustomUI";
+import { Modal } from "../components/Modal";
 import { Pagination } from "../components/Pagination";
 import { PillTable } from "../components/PillTable";
 import { CreateReportModal } from "../components/modals/CreateReportModal";
 import { translations, type Lang } from "../i18n";
 import type { Product, StaffReport, User } from "../types";
 
-const PAGE_SIZE = 7;
+const PAGE_SIZE = 10;
 
 export function ReportsPage({
   lang,
@@ -35,11 +36,7 @@ export function ReportsPage({
   const load = async () => {
     const data = await api.getReports(statusFilter, typeFilter);
     setReports(data);
-    if (data.length > 0) {
-      setSelected((prev) => (prev ? data.find((r) => r.id === prev.id) || data[0] : data[0]));
-    } else {
-      setSelected(null);
-    }
+    setSelected((prev) => (prev ? data.find((r) => r.id === prev.id) ?? null : null));
   };
 
   useEffect(() => {
@@ -101,12 +98,9 @@ export function ReportsPage({
   const paged = reports.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
-    <div className="workspace-split">
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", minHeight: 0 }}>
-        <div className="page-header" style={{ marginBottom: 0 }}>
-          <h3 className="page-title">{t.reportsTitle}</h3>
-          <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
-            <div style={{ width: 155 }}>
+    <>
+      <div className="toolbar">
+            <div className="filter">
               <CustomSelect
                 value={typeFilter}
                 onChange={(v) => {
@@ -123,7 +117,7 @@ export function ReportsPage({
                 ]}
               />
             </div>
-            <div style={{ width: 135 }}>
+            <div className="filter">
               <CustomSelect
                 value={statusFilter}
                 onChange={(v) => {
@@ -139,11 +133,11 @@ export function ReportsPage({
                 ]}
               />
             </div>
+            <span className="spacer" />
             <button type="button" className="btn btn-primary" onClick={() => setShowCreate(true)}>
               <MessageSquarePlus size={15} /> {t.newReport}
             </button>
-          </div>
-        </div>
+      </div>
 
         <PillTable
           data={paged}
@@ -189,20 +183,14 @@ export function ReportsPage({
         />
 
         <Pagination page={page} totalItems={reports.length} pageSize={PAGE_SIZE} onPageChange={setPage} />
-      </div>
 
-      <div className="detail-card">
-        {selected ? (
+      {selected && (
+        <Modal side title={selected.title} onClose={() => setSelected(null)}>
           <div className="stack" style={{ gap: "0.85rem" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.5rem" }}>
-              <div>
-                <span className={`badge ${statusBadge(selected.status)}`} style={{ marginBottom: "0.35rem" }}>
-                  {selected.status}
-                </span>
-                <h3 style={{ margin: 0, fontSize: "1.05rem" }}>{selected.title}</h3>
-                <div className="muted-sub">
-                  {selected.sender_name} • {new Date(selected.created_at).toLocaleString()}
-                </div>
+            <div>
+              <span className={`badge ${statusBadge(selected.status)}`}>{selected.status}</span>
+              <div className="muted-sub">
+                {selected.sender_name} • {new Date(selected.created_at).toLocaleString()}
               </div>
             </div>
 
@@ -225,7 +213,7 @@ export function ReportsPage({
             )}
 
             {selected.resolution_note && (
-              <div className="info-box" style={{ background: "rgba(179, 207, 200, 0.25)" }}>
+              <div className="info-box">
                 <div style={{ fontSize: "0.78rem", color: "var(--ink-muted)" }}>
                   {selected.resolver_name || "Manager"}:
                 </div>
@@ -284,10 +272,8 @@ export function ReportsPage({
               </div>
             )}
           </div>
-        ) : (
-          <div className="empty-state">Select a report or send a new message to your team.</div>
-        )}
-      </div>
+        </Modal>
+      )}
 
       {showCreate && (
         <CreateReportModal
@@ -301,6 +287,6 @@ export function ReportsPage({
           }}
         />
       )}
-    </div>
+    </>
   );
 }

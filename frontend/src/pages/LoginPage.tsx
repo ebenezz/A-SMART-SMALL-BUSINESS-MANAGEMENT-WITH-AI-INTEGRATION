@@ -1,5 +1,18 @@
 import React, { useState } from "react";
-import { Languages, Lock, User as UserIcon } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowRight,
+  BrainCircuit,
+  Eye,
+  EyeOff,
+  Languages,
+  Lock,
+  Package,
+  ShoppingCart,
+  Store,
+  TrendingUp,
+  User as UserIcon,
+} from "lucide-react";
 import { api, setStoredToken } from "../api";
 import { CustomCheckbox, FormField } from "../components/CustomUI";
 import { ForgotPasswordModal } from "../components/modals/ForgotPasswordModal";
@@ -21,6 +34,7 @@ export function LoginPage({
   const [showPass, setShowPass] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [showForgot, setShowForgot] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<{ username?: string; password?: string; form?: string }>({});
 
   const submit = async (e: React.FormEvent) => {
@@ -33,147 +47,156 @@ export function LoginPage({
       return;
     }
     setErrors({});
+    setBusy(true);
     try {
       const res = await api.login(username.trim(), password);
       setStoredToken(res.access_token);
       onSuccess(res.user);
     } catch (err) {
       setErrors({ form: err instanceof Error ? err.message : "Login failed" });
+    } finally {
+      setBusy(false);
     }
   };
 
+  const am = lang === "am";
+  const features = [
+    {
+      icon: <ShoppingCart size={18} />,
+      title: am ? "ፈጣን ሽያጭ" : "Fast checkout",
+      text: am ? "በጥሬ ገንዘብ፣ በቴሌብር ወይም በባንክ ይሽጡ።" : "Take cash, Telebirr or bank transfer.",
+    },
+    {
+      icon: <Package size={18} />,
+      title: am ? "የክምችት ቁጥጥር" : "Stock under control",
+      text: am ? "ክምችት ሲቀንስ ወዲያውኑ ይወቁ።" : "See what is running low at a glance.",
+    },
+    {
+      icon: <TrendingUp size={18} />,
+      title: am ? "ግልጽ ትርፍ እና ኪሳራ" : "Clear profit and loss",
+      text: am ? "ሽያጭ፣ ወጪ እና ትርፍ በአንድ ቦታ።" : "Sales, expenses and profit in one place.",
+    },
+    {
+      icon: <BrainCircuit size={18} />,
+      title: am ? "የAI ትንበያ" : "AI reorder forecast",
+      text: am ? "በሚቀጥለው ሳምንት ምን መግዛት እንዳለብዎ ይወቁ።" : "Know what to buy for next week.",
+    },
+  ];
+  const demoAccounts = [
+    { username: "owner", password: "owner123", label: am ? "ባለቤት" : "Owner" },
+    { username: "manager", password: "manager123", label: am ? "ክምችት" : "Inventory" },
+    { username: "cashier", password: "cashier123", label: am ? "ገንዘብ ተቀባይ" : "Cashier" },
+  ];
+
   return (
-    <div className="login-backdrop">
-      <div className="login-shell">
-        <div className="login-hero">
-          <div style={{ position: "relative", zIndex: 2 }}>
-            <div style={{ fontSize: "2rem", fontWeight: 800, letterSpacing: "0.02em", lineHeight: 1.1 }}>
-              {lang === "am" ? "እንኳን ደህና መጡ" : "WELCOME"}
-            </div>
-            <div style={{ fontSize: "0.86rem", fontWeight: 700, letterSpacing: "0.06em", marginTop: "0.4rem", color: "var(--sage)" }}>
-              {lang === "am" ? "ብልጥ የንግድ አስተዳደር ስርዓት" : "SMART SMALL BUSINESS SYSTEM"}
-            </div>
-            <p style={{ fontSize: "0.82rem", lineHeight: 1.55, opacity: 0.85, marginTop: "1rem", maxWidth: 300 }}>
-              {lang === "am"
-                ? "ሽያጭ፣ ክምችት፣ የፋይናንስ ሪፖርት እና የAI የፍላጎት ትንበያን በአንድ ቦታ ያስተዳድሩ።"
-                : "Unified Point-of-Sale, automated inventory control, P&L financial reporting, and AI-powered weekly demand forecasting."}
-            </p>
-            <button
-              type="button"
-              className="ghost-dark-btn"
-              style={{ width: "auto", padding: "0.45rem 0.85rem", marginTop: "0.5rem" }}
-              onClick={() => setLang(lang === "en" ? "am" : "en")}
-            >
-              <Languages size={14} /> {lang === "en" ? "አማርኛ" : "English"}
-            </button>
-          </div>
-          <div className="login-orb-1" />
-          <div className="login-orb-2" />
+    <div className="login-page">
+      <section className="login-brand">
+        <div className="login-logo">
+          <span>
+            <Store size={20} />
+          </span>
+          SmartBiz
         </div>
 
-        <div className="login-form-pane">
-          <div style={{ marginBottom: "1.25rem" }}>
-            <h2 style={{ margin: 0, fontSize: "1.65rem", fontWeight: 800, color: "var(--ink)" }}>
-              {t.signIn}
-            </h2>
-            <p style={{ margin: "0.25rem 0 0", fontSize: "0.8rem", color: "var(--ink-muted)" }}>
-              {t.loginSubtitle}
-            </p>
-          </div>
+        <div className="login-pitch">
+          <h2>{am ? "ንግድዎን በብልጠት ያስተዳድሩ።" : "Run your shop with confidence."}</h2>
+          <p>{am ? "ብልጥ የንግድ አስተዳደር ስርዓት" : "Sales, stock and money, together in one simple system."}</p>
+        </div>
 
-          <form noValidate onSubmit={submit} style={{ display: "grid", gap: "0.85rem" }}>
-            <FormField error={errors.username}>
+        <ul className="login-features">
+          {features.map((f) => (
+            <li key={f.title}>
+              <span>{f.icon}</span>
+              <div>
+                <strong>{f.title}</strong>
+                <p>{f.text}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <main className="login-main">
+        <button type="button" className="icon-btn login-lang" onClick={() => setLang(am ? "en" : "am")}>
+          <Languages size={14} /> {am ? "English" : "አማርኛ"}
+        </button>
+
+        <div className="login-box">
+          <h1>{am ? "እንኳን ደህና መጡ" : "Welcome back"}</h1>
+          <p className="login-sub">{t.loginSubtitle}</p>
+
+          <form noValidate onSubmit={submit} className="stack">
+            <FormField label={t.username} error={errors.username}>
               <div className={`icon-input-wrap ${errors.username ? "has-error" : ""}`}>
-                <UserIcon size={16} color="var(--ink-muted)" />
+                <UserIcon size={17} />
                 <input
-                  placeholder={t.username}
+                  aria-label={t.username}
+                  autoComplete="username"
+                  autoFocus
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                 />
               </div>
             </FormField>
 
-            <FormField error={errors.password}>
+            <FormField label={t.password} error={errors.password}>
               <div className={`icon-input-wrap ${errors.password ? "has-error" : ""}`}>
-                <Lock size={16} color="var(--ink-muted)" />
+                <Lock size={17} />
                 <input
+                  aria-label={t.password}
+                  autoComplete="current-password"
                   type={showPass ? "text" : "password"}
-                  placeholder={t.password}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
                 <button
                   type="button"
-                  className="show-pass-btn"
+                  className="login-eye"
+                  aria-label={showPass ? "Hide password" : "Show password"}
                   onClick={() => setShowPass((p) => !p)}
                 >
-                  {showPass ? "HIDE" : "SHOW"}
+                  {showPass ? <EyeOff size={17} /> : <Eye size={17} />}
                 </button>
               </div>
             </FormField>
 
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <CustomCheckbox checked={rememberMe} onChange={setRememberMe} label="Remember me" />
-              <button
-                type="button"
-                className="show-pass-btn"
-                onClick={() => setShowForgot(true)}
-              >
+            <div className="line">
+              <CustomCheckbox checked={rememberMe} onChange={setRememberMe} label={am ? "አስታውሰኝ" : "Remember me"} />
+              <button type="button" className="link-btn" onClick={() => setShowForgot(true)}>
                 {t.forgotPassword}
               </button>
             </div>
 
-            {errors.form && <div className="field-error">{errors.form}</div>}
+            {errors.form && (
+              <div className="login-alert" role="alert">
+                <AlertCircle size={16} /> {errors.form}
+              </div>
+            )}
 
-            <button className="btn btn-ink" type="submit" style={{ padding: "0.72rem", borderRadius: "12px", fontSize: "0.92rem" }}>
-              {t.signIn}
+            <button className="btn btn-primary login-submit" type="submit" disabled={busy}>
+              {busy ? "..." : t.signIn} {!busy && <ArrowRight size={17} />}
             </button>
           </form>
 
-          <div className="login-divider">Or</div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0.45rem" }}>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              style={{ fontSize: "0.76rem", padding: "0.5rem 0.4rem" }}
-              onClick={() => {
-                setUsername("owner");
-                setPassword("owner123");
-                setErrors({});
-              }}
-            >
-              Owner
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              style={{ fontSize: "0.76rem", padding: "0.5rem 0.4rem" }}
-              onClick={() => {
-                setUsername("manager");
-                setPassword("manager123");
-                setErrors({});
-              }}
-            >
-              Inv. Manager
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              style={{ fontSize: "0.76rem", padding: "0.5rem 0.4rem" }}
-              onClick={() => {
-                setUsername("cashier");
-                setPassword("cashier123");
-                setErrors({});
-              }}
-            >
-              Cashier
-            </button>
+          <div className="login-divider">{am ? "የሙከራ መለያዎች" : "Try a demo account"}</div>
+          <div className="login-demo">
+            {demoAccounts.map((d) => (
+              <button
+                key={d.username}
+                type="button"
+                className={`btn btn-secondary btn-sm ${username === d.username ? "is-picked" : ""}`}
+                onClick={() => {
+                  setUsername(d.username);
+                  setPassword(d.password);
+                  setErrors({});
+                }}
+              >
+                {d.label}
+              </button>
+            ))}
           </div>
-
-          <div className="login-orb-corner" />
         </div>
-      </div>
+      </main>
       {showForgot && <ForgotPasswordModal lang={lang} onClose={() => setShowForgot(false)} />}
     </div>
   );

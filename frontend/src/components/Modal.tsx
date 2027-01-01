@@ -5,10 +5,13 @@ export function Modal({
   title,
   onClose,
   children,
+  side = false,
 }: {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
+  /** Slide in from the right, for row details. */
+  side?: boolean;
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -20,14 +23,14 @@ export function Modal({
 
   return (
     <div
-      className="modal-backdrop"
+      className={`modal-backdrop ${side ? "is-side" : ""}`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div className="modal" role="dialog" aria-modal="true">
         <div className="modal-header">
-          <h3 style={{ margin: 0, fontSize: "1.05rem" }}>{title}</h3>
+          <h3>{title}</h3>
           <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
             <X size={16} />
           </button>
