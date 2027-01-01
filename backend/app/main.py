@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session, joinedload
 from .auth import create_access_token, get_current_user, hash_password, require_roles, verify_password
 from .database import DB_PATH, IS_SQLITE, get_db
 from .finance import compute_pnl, export_pnl_csv, export_pnl_pdf
+from .insights import slow_stock, unusual_activity
 from .forecasting import generate_weekly_forecasts, invalidate_forecast_cache, retrain_demand_model
 from .models import AuditLog, BusinessSettings, CashierShift, Expense, PasswordResetCode, Product, Sale, SaleItem, StaffReport, StockPurchase, Supplier, User
 from .schemas import (
@@ -940,6 +941,14 @@ def retrain_forecast_model(
 ):
     metrics = retrain_demand_model()
     return {"status": "retrained", "model_info": metrics}
+
+
+@app.get("/api/insights")
+def get_insights(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles("owner")),
+):
+    return {"slow_stock": slow_stock(db), "unusual": unusual_activity(db)}
 
 
 @app.get("/api/audit-logs", response_model=List[AuditLogOut])

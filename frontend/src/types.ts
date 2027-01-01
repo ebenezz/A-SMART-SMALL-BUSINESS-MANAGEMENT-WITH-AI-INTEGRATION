@@ -218,3 +218,22 @@ export interface BusinessSettings {
   default_safety_pct: number;
   auto_lock_minutes: number;
 }
+
+export interface Insights {
+  slow_stock: {
+    product_id: number;
+    name_en: string;
+    name_am: string;
+    stock: number;
+    unit: string;
+    value: number;
+    days_of_stock: number | null;
+  }[];
+  unusual: {
+    kind: "shortage" | "discount" | "voids";
+    who: string;
+    amount?: number;
+    count?: number;
+    receipt_no?: string;
+  }[];
+}
