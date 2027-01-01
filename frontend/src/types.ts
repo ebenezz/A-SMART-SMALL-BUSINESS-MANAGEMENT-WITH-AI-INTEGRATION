@@ -86,8 +86,8 @@ export interface ProductForecast {
   suggested_reorder_qty: number;
   urgency: "reorder_now" | "watch" | "ok";
   method: string;
-  mae: number;
-  mape: number;
+  days_of_stock: number | null;
+  typical_weekly_miss: number | null;
   recent_14_days: { date: string; actual: number }[];
   next_7_days: { date: string; predicted: number }[];
 }
@@ -101,14 +101,14 @@ export interface ForecastResponse {
     test_mae: number;
     test_mape: number;
     baseline_ma_mae: number;
+    method: "average" | "random_forest";
     trained_at: string;
   };
   summary: {
     total_products: number;
     reorder_now_count: number;
     watch_count: number;
-    avg_mae: number;
-    avg_mape: number;
+    typical_weekly_miss: number | null;
   };
   forecasts: ProductForecast[];
 }

@@ -17,6 +17,14 @@ function getUrgencyLabel(urgency: ProductForecast["urgency"], t: (typeof transla
   return t.ok;
 }
 
+function runsOutLabel(f: ProductForecast, t: (typeof translations)[Lang]): string {
+  if (f.current_stock <= 0) return t.soldOut;
+  if (f.days_of_stock === null) return "-";
+  if (f.days_of_stock < 1) return t.runsOutToday;
+  if (f.days_of_stock === 1) return t.inOneDay;
+  return t.inDays.replace("{n}", String(f.days_of_stock));
+}
+
 function DemandPreviewChart({
   forecast,
   lang,
@@ -48,8 +56,8 @@ function DemandPreviewChart({
         })}
       </div>
       <div style={{ display: "flex", gap: "0.85rem", fontSize: "0.7rem", marginTop: "0.45rem", color: "var(--ink-muted)" }}>
-        <span style={{ color: "var(--accent)", fontWeight: 600 }}>■ Historical</span>
-        <span style={{ color: "var(--ok)", fontWeight: 600 }}>■ AI Next 7d</span>
+        <span style={{ color: "var(--accent)", fontWeight: 600 }}>■ {translations[lang].legendSold}</span>
+        <span style={{ color: "var(--ok)", fontWeight: 600 }}>■ {translations[lang].legendForecast}</span>
       </div>
     </div>
   );
@@ -90,7 +98,7 @@ export function ForecastPage({ lang, onRestocked }: { lang: Lang; onRestocked?: 
       <div className="stat-row">
         <div className="card"><div className="kpi-label">{t.reorderNowCount}</div><div className="kpi-value">{forecastData.summary.reorder_now_count}</div></div>
         <div className="card"><div className="kpi-label">{t.watchCount}</div><div className="kpi-value">{forecastData.summary.watch_count}</div></div>
-        <div className="card"><div className="kpi-label">{t.avgMae}</div><div className="kpi-value">{forecastData.summary.avg_mae}</div></div>
+        <div className="card"><div className="kpi-label">{t.avgMae}</div><div className="kpi-value">{forecastData.summary.typical_weekly_miss ?? "-"}</div></div>
       </div>
 
       <div className="toolbar">
@@ -108,7 +116,7 @@ export function ForecastPage({ lang, onRestocked }: { lang: Lang; onRestocked?: 
         </div>
         <span className="spacer" />
         <span className="muted-sub">
-          {forecastData.model_info?.algorithm || "RandomForestRegressor"} • holdout MAE {forecastData.model_info?.test_mae ?? "-"}
+          {forecastData.model_info?.method === "random_forest" ? t.forecastFromModel : t.forecastFromAverage}
         </span>
         <button type="button" className="btn btn-secondary" disabled={retraining} onClick={() => setConfirmRetrain(true)}>
           <BrainCircuit size={15} /> {retraining ? t.retraining : t.retrainModel}
@@ -128,13 +136,14 @@ export function ForecastPage({ lang, onRestocked }: { lang: Lang; onRestocked?: 
             render: (f) => (
               <>
                 <strong>{lang === "am" ? f.name_am : f.name_en}</strong>
-                <div className="muted-sub">{f.sku} • MAE {f.mae}</div>
+                <div className="muted-sub">{f.sku}</div>
               </>
             ),
           },
           { key: "stock", header: t.colStock, render: (f) => <>{f.current_stock} {f.unit}</> },
+          { key: "runsOut", header: t.runsOut, render: (f) => <strong>{runsOutLabel(f, t)}</strong> },
           { key: "demand", header: t.predictedDemand, render: (f) => <>{f.predicted_weekly_demand} {f.unit}</> },
-          { key: "reorder", header: t.suggestedReorder, render: (f) => <strong>+{f.suggested_reorder_qty} {f.unit}</strong> },
+          { key: "reorder", header: t.suggestedReorder, render: (f) => <strong>{t.orderAdvice.replace("{q}", `${f.suggested_reorder_qty} ${f.unit}`)}</strong> },
           {
             key: "status",
             header: t.status,
@@ -152,6 +161,7 @@ export function ForecastPage({ lang, onRestocked }: { lang: Lang; onRestocked?: 
       {selectedForecast && (
         <Modal side title={lang === "am" ? selectedForecast.name_am : selectedForecast.name_en} onClose={() => setSelectedId(null)}>
           <div className="stack">
+            <div className="line"><span>{t.runsOut}</span><strong>{runsOutLabel(selectedForecast, t)}</strong></div>
             <DemandPreviewChart forecast={selectedForecast} lang={lang} title={t.trendPreview} />
             <div className="line"><span>{t.currentStock}</span><strong>{selectedForecast.current_stock} {selectedForecast.unit}</strong></div>
             <div className="line"><span>{t.predictedDemand}</span><strong>{selectedForecast.predicted_weekly_demand} {selectedForecast.unit}</strong></div>

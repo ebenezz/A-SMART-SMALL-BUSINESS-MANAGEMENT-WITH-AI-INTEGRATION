@@ -918,6 +918,14 @@ def download_pnl_pdf(
 
 # --- AI Sales Forecasting & Smart Reordering (Owner & Inventory Manager) ---
 
+def _runs_out_text(days: Optional[int]) -> str:
+    if days is None:
+        return "Running low"
+    if days < 1:
+        return "Runs out today"
+    return f"Runs out in about {days} day{'' if days == 1 else 's'}"
+
+
 @app.get("/api/forecast/weekly")
 def get_weekly_forecast(
     db: Session = Depends(get_db),
@@ -1042,8 +1050,8 @@ def get_notifications(
                     {
                         "id": f"ai-{f['product_id']}",
                         "type": "ai_reorder",
-                        "title": f"AI Reorder: {f['name_en']}",
-                        "message": f"Predicted 7d demand {f['predicted_weekly_demand']} {f['unit']} — order +{f['suggested_reorder_qty']}",
+                        "title": f"Reorder: {f['name_en']}",
+                        "message": f"{_runs_out_text(f['days_of_stock'])}. Order {f['suggested_reorder_qty']} {f['unit']}.",
                         "target_tab": "forecast",
                     }
                 )
@@ -1260,6 +1268,7 @@ def update_business_settings(
     log_audit(db, current_user.id, "UPDATE_SETTINGS", "settings", 1, f"Updated: {list(updates.keys())}")
     db.commit()
     db.refresh(cfg)
+    invalidate_forecast_cache()
     return cfg
 
 
