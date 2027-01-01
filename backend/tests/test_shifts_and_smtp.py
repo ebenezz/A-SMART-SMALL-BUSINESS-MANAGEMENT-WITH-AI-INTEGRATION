@@ -67,6 +67,42 @@ def test_cashier_shift_open_and_close_reconciliation(client: TestClient):
     assert len(shifts_res.json()) >= 1
 
 
+def test_shift_list_is_scoped_by_role(client: TestClient):
+    cashier_tok = get_token(client, "cashier", "cashier123")
+    manager_tok = get_token(client, "manager", "manager123")
+    owner_tok = get_token(client, "owner", "owner123")
+
+    open_res = client.post(
+        "/api/sales/shift/open",
+        headers={"Authorization": f"Bearer {cashier_tok}"},
+        json={"opening_cash": 200.0},
+    )
+    assert open_res.status_code == 201, open_res.text
+    shift_id = open_res.json()["id"]
+
+    def shifts(tok: str) -> list:
+        res = client.get("/api/sales/shifts", headers={"Authorization": f"Bearer {tok}"})
+        assert res.status_code == 200
+        return res.json()
+
+    cashier_shifts = shifts(cashier_tok)
+    mine = next(s for s in cashier_shifts if s["id"] == shift_id)
+    assert len({s["cashier_id"] for s in cashier_shifts}) == 1
+    assert mine["expected_cash"] == 200.0
+    assert mine["opened_at"].endswith(("Z", "+00:00"))
+
+    assert shift_id in [s["id"] for s in shifts(owner_tok)]
+    assert shift_id not in [s["id"] for s in shifts(manager_tok)]
+
+    close_res = client.post(
+        "/api/sales/shift/close",
+        headers={"Authorization": f"Bearer {cashier_tok}"},
+        json={"closing_cash": 200.0},
+    )
+    assert close_res.status_code == 200
+    assert close_res.json()["variance"] == 0
+
+
 def test_smtp_otp_email_delivery_when_configured(client: TestClient):
     cashier_tok = get_token(client, "cashier", "cashier123")
 

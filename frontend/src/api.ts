@@ -150,6 +150,7 @@ export const api = {
     }),
   getSales: (limit = 30) => request<Sale[]>(`/api/sales?limit=${limit}`),
   getMyShift: () => request<ShiftSummary>("/api/sales/my-shift"),
+  getShifts: (limit = 200) => request<CashierShift[]>(`/api/sales/shifts?limit=${limit}`),
   openShift: (opening_cash: number) =>
     request<CashierShift>("/api/sales/shift/open", {
       method: "POST",

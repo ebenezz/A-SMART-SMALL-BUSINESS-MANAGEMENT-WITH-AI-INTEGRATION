@@ -638,6 +638,13 @@ def list_sales(
     return [serialize_sale(s) for s in sales]
 
 
+def _as_utc(dt: datetime) -> datetime:
+    """SQLite returns naive datetimes; tag them as UTC so browsers show the right local time."""
+    if dt.tzinfo:
+        return dt
+    return dt.replace(tzinfo=timezone.utc)
+
+
 def _serialize_shift(s: CashierShift, expected_override: Optional[float] = None) -> CashierShiftOut:
     return CashierShiftOut(
         id=s.id,
@@ -649,8 +656,8 @@ def _serialize_shift(s: CashierShift, expected_override: Optional[float] = None)
         variance=s.variance,
         notes=s.notes,
         status=s.status,
-        opened_at=s.opened_at,
-        closed_at=s.closed_at,
+        opened_at=_as_utc(s.opened_at),
+        closed_at=_as_utc(s.closed_at) if s.closed_at else None,
     )
 
 
@@ -788,19 +795,23 @@ def close_cashier_shift(
 
 
 @app.get("/api/sales/shifts", response_model=List[CashierShiftOut])
-def list_all_shifts(
+def list_shifts(
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
-    _: User = Depends(require_roles("owner")),
+    current_user: User = Depends(get_current_user),
 ):
-    shifts = (
-        db.query(CashierShift)
-        .options(joinedload(CashierShift.cashier))
-        .order_by(CashierShift.opened_at.desc())
-        .limit(limit)
-        .all()
-    )
-    return [_serialize_shift(s) for s in shifts]
+    """Owner sees every shift; other roles see only their own."""
+    q = db.query(CashierShift).options(joinedload(CashierShift.cashier))
+    if current_user.role != "owner":
+        q = q.filter(CashierShift.cashier_id == current_user.id)
+    shifts = q.order_by(CashierShift.opened_at.desc()).limit(limit).all()
+    out = []
+    for s in shifts:
+        expected = None
+        if s.status == "open":
+            expected = round(s.opening_cash + _cash_sales_since(db, s.cashier_id, s.opened_at), 2)
+        out.append(_serialize_shift(s, expected_override=expected))
+    return out
 
 
 def _void_sale_record(db: Session, sale: Sale, actor: User) -> None:

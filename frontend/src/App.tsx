@@ -4,6 +4,7 @@ import {
   Bell,
   BrainCircuit,
   CheckCheck,
+  Clock,
   History,
   Languages,
   LayoutDashboard,
@@ -35,6 +36,7 @@ import { PosPage } from "./pages/PosPage";
 import { ReportsPage } from "./pages/ReportsPage";
 import { SalesHistoryPage } from "./pages/SalesHistoryPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { ShiftsPage } from "./pages/ShiftsPage";
 import { SuppliersPage } from "./pages/SuppliersPage";
 import { TeamPage } from "./pages/TeamPage";
 import type { BusinessSettings, NotificationItem, Product, User } from "./types";
@@ -50,6 +52,7 @@ type Tab =
   | "team"
   | "audit"
   | "sales"
+  | "shifts"
   | "reports"
   | "settings";
 
@@ -203,6 +206,7 @@ export default function App() {
     { id: "overview", label: t.overviewTab, icon: <LayoutDashboard size={18} />, visible: isOwner },
     { id: "pos", label: "POS", icon: <ShoppingCart size={18} />, visible: true },
     { id: "sales", label: t.salesTab, icon: <History size={18} />, visible: true },
+    { id: "shifts", label: t.shiftsTab, icon: <Clock size={18} />, visible: true },
     { id: "inventory", label: t.inventoryTab, icon: <Package size={18} />, visible: canManageInventory },
     { id: "suppliers", label: t.suppliersTab, icon: <Truck size={18} />, visible: canManageInventory },
     { id: "forecast", label: t.forecastTab, icon: <BrainCircuit size={18} />, visible: canManageInventory },
@@ -454,6 +458,7 @@ export default function App() {
             onReportCreated={loadNotifications}
           />
         )}
+        {tab === "shifts" && <ShiftsPage lang={lang} isOwner={isOwner} />}
         {tab === "reports" && (
           <ReportsPage
             lang={lang}
